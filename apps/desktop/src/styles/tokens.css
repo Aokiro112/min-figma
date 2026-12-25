@@ -1,83 +1,95 @@
 :root {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Typography */
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --font-xs: 10px;
+  --font-sm: 11px;
+  --font-md: 12px;
+  --font-lg: 14px;
+  --font-xl: 16px;
+  --font-2xl: 20px;
 
+  /* Spacing (4px grid) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
 
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Shell layout targets */
   --topbar-height: 44px;
-  --sidebar-width: 248px;
-  --inspector-width: 284px;
+  --rail-width: 48px;
+  --toolbar-height: 48px;
+  --statusbar-height: 28px;
+  --panel-min-width: 196px;
 }
 
-/* Warm Obsidian & Coffee Bean Dark Theme (Default) */
+/* MIN-FIGMA Dark Theme (Default) */
 [data-theme='dark'] {
-  --bg-app: #080705;
-  --bg-canvas: #110f0d;
-  --bg-panel: #161310;
-  --bg-toolbar: #120f0d;
-  --bg-elevated: #201b16;
-  --bg-input: #14110e;
-  --bg-hover: #29221c;
-  --bg-coffee: #362023;
-  --bg-bronze: #392a16;
-
-  --border-subtle: #2a231d;
-  --border-strong: #41352b;
-
-  --text-primary: #f3ede6;
-  --text-secondary: #b5aaa0;
-  --text-muted: #7a7067;
-
-  --accent-primary: #d99b52;
-  --accent-primary-ink: #080705;
-  --accent-selection: #4a90e2;
-  --accent-selection-soft: rgba(74, 144, 226, 0.16);
-  --accent-component: #a77bca;
-  --accent-component-soft: rgba(167, 123, 202, 0.16);
-  --accent-guide: #e86f93;
-
-  --status-success: #4caf7d;
-  --status-warning: #e0a44b;
-  --status-error: #e05a5a;
+  --app-bg: #20212b;
+  --surface-1: #292a35;
+  --surface-2: #30313c;
+  --surface-3: #383946;
+  --canvas-bg: #171923;
+  --canvas-grid: #2a2c38;
+  --border: #41424f;
+  --border-strong: #555766;
+  --text-primary: #f4f4f7;
+  --text-secondary: #c2c3ce;
+  --text-muted: #9294a3;
+  --accent: #7668f2;
+  --accent-hover: #6859e8;
+  --accent-pressed: #594bce;
+  --accent-soft: #342f59;
+  --accent-ink: #ffffff;
+  --success: #35b881;
+  --warning: #e6a94a;
+  --danger: #e36b72;
+  --info: #65a8e8;
+  --selection: #8b80ff;
+  --selection-soft: rgba(139, 128, 255, 0.16);
+  --focus-ring: #a69eff;
+  --guide-color: #e36b72;
+  --component-accent: #a69eff;
+  --popover-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
-/* Warm Parchment & Ink Light Theme */
+/* MIN-FIGMA Light Theme */
 [data-theme='light'] {
-  --bg-app: #f6f3ee;
-  --bg-canvas: #eae4dc;
-  --bg-panel: #fcfaf7;
-  --bg-toolbar: #f8f5ef;
-  --bg-elevated: #efe9df;
-  --bg-input: #ffffff;
-  --bg-hover: #e6dfd5;
-  --bg-coffee: #f1e3e5;
-  --bg-bronze: #efe6d8;
-
-  --border-subtle: #ddd5c9;
-  --border-strong: #c4b9aa;
-
-  --text-primary: #231c07;
-  --text-secondary: #5e5346;
-  --text-muted: #8d8274;
-
-  --accent-primary: #8a5422;
-  --accent-primary-ink: #fcfaf7;
-  --accent-selection: #2b6fd6;
-  --accent-selection-soft: rgba(43, 111, 214, 0.14);
-  --accent-component: #7c49a8;
-  --accent-component-soft: rgba(124, 73, 168, 0.14);
-  --accent-guide: #d93b68;
-
-  --status-success: #2a8556;
-  --status-warning: #b5771e;
-  --status-error: #c73c3c;
+  --app-bg: #f4f5f8;
+  --surface-1: #ffffff;
+  --surface-2: #f8f8fb;
+  --surface-3: #eeeef3;
+  --canvas-bg: #e9eaf0;
+  --canvas-grid: #d9dbe4;
+  --border: #dfe0e8;
+  --border-strong: #c7c9d5;
+  --text-primary: #20212b;
+  --text-secondary: #535563;
+  --text-muted: #777a89;
+  --accent: #6658e8;
+  --accent-hover: #594bd4;
+  --accent-pressed: #4b3fc0;
+  --accent-soft: #eeecff;
+  --accent-ink: #ffffff;
+  --success: #16885b;
+  --warning: #a96b12;
+  --danger: #c83f4c;
+  --info: #246fb4;
+  --selection: #6658e8;
+  --selection-soft: rgba(102, 88, 232, 0.12);
+  --focus-ring: #6658e8;
+  --guide-color: #c83f4c;
+  --component-accent: #6658e8;
+  --popover-shadow: 0 8px 24px rgba(32, 33, 43, 0.14);
 }

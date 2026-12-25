@@ -11,7 +11,10 @@ interface PrototypePlayerProps {
 
 export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page, onClose }) => {
   const frames = React.useMemo(
-    () => page.root_ids.map((id) => page.nodes[id]).filter((n): n is StudioNode => Boolean(n && (n.kind === 'FRAME' || n.kind === 'COMPONENT'))),
+    () =>
+      Object.values(page.nodes).filter(
+        (n) => (n.kind === 'FRAME' || n.kind === 'COMPONENT') && (!n.parent_id || page.nodes[n.parent_id]?.kind === 'SECTION'),
+      ),
     [page],
   );
 
@@ -69,13 +72,13 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           top: isRoot ? 0 : node.y,
           width: node.width,
           height: node.height,
-          background: node.kind === 'TEXT' ? 'transparent' : bg,
+          background: node.kind === 'TEXT' || node.kind === 'VECTOR' ? 'transparent' : bg,
           color: node.kind === 'TEXT' ? bg : 'inherit',
-          borderRadius: `${node.corner_radii.top_left}px`,
+          borderRadius: node.kind === 'ELLIPSE' ? '50%' : `${node.corner_radii.top_left}px`,
           opacity: node.opacity,
           overflow: node.clip_content ? 'hidden' : 'visible',
           cursor: hasClick ? 'pointer' : 'default',
-          outline: hasClick ? '1px dashed rgba(217, 155, 82, 0.35)' : undefined,
+          outline: hasClick ? '1px dashed rgba(139, 128, 255, 0.55)' : undefined,
           fontFamily: node.text_style ? `"${node.text_style.font_family}", sans-serif` : undefined,
           fontSize: node.text_style?.font_size,
           fontWeight: node.text_style?.font_weight,
@@ -85,6 +88,27 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
         }}
       >
         {node.kind === 'TEXT' && node.text}
+        {node.kind === 'VECTOR' && node.vector_network && (
+          <svg
+            width={node.width}
+            height={node.height}
+            viewBox={`0 0 ${node.width} ${node.height}`}
+            style={{ display: 'block', overflow: 'visible' }}
+          >
+            <path
+              d={vectorNetworkToSvgPath(node.vector_network)}
+              fill={bg}
+              stroke={
+                node.strokes[0]?.paint.type === 'SOLID'
+                  ? colorToHex(node.strokes[0].paint.color)
+                  : 'none'
+              }
+              strokeWidth={node.strokes[0]?.weight ?? 0}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
         {node.children.map((cid) => {
           const child = page.nodes[cid];
           return child ? renderNodeDom(child, false) : null;
@@ -103,11 +127,11 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <IconButton disabled={history.length <= 1} onClick={() => setHistory((h) => h.slice(0, -1))}>
+          <IconButton subtle disabled={history.length <= 1} onClick={() => setHistory((h) => h.slice(0, -1))}>
             <ArrowLeft size={14} />
             <span>Back</span>
           </IconButton>
-          <IconButton onClick={() => frames[0] && setHistory([frames[0].id])}>
+          <IconButton subtle onClick={() => frames[0] && setHistory([frames[0].id])}>
             <RotateCcw size={14} />
             <span>Restart</span>
           </IconButton>
@@ -128,7 +152,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  background: 'rgba(8,7,5,0.55)',
+                  background: 'rgba(23, 25, 35, 0.55)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -147,3 +171,28 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
     </div>
   );
 };
+
+function vectorNetworkToSvgPath(net: NonNullable<StudioNode['vector_network']>): string {
+  if (net.segments.length === 0) return '';
+  const parts: string[] = [];
+  net.segments.forEach((seg, idx) => {
+    const v0 = net.vertices[seg.start];
+    const v1 = net.vertices[seg.end];
+    if (!v0 || !v1) return;
+    if (idx === 0) parts.push(`M ${v0.x} ${v0.y}`);
+    const isLine =
+      seg.tangent_start[0] === 0 &&
+      seg.tangent_start[1] === 0 &&
+      seg.tangent_end[0] === 0 &&
+      seg.tangent_end[1] === 0;
+    if (isLine) {
+      parts.push(`L ${v1.x} ${v1.y}`);
+    } else {
+      parts.push(
+        `C ${v0.x + seg.tangent_start[0]} ${v0.y + seg.tangent_start[1]}, ${v1.x + seg.tangent_end[0]} ${v1.y + seg.tangent_end[1]}, ${v1.x} ${v1.y}`,
+      );
+    }
+  });
+  if (net.regions.length > 0) parts.push('Z');
+  return parts.join(' ');
+}

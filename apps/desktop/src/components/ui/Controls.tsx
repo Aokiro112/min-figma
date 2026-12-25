@@ -3,16 +3,18 @@ import React from 'react';
 export const IconButton: React.FC<{
   active?: boolean;
   primary?: boolean;
+  subtle?: boolean;
   disabled?: boolean;
   title?: string;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
-}> = ({ active, primary, disabled, title, onClick, children }) => (
+}> = ({ active, primary, subtle, disabled, title, onClick, children }) => (
   <button
     type="button"
-    className={`icon-btn${active ? ' active' : ''}${primary ? ' primary' : ''}`}
+    className={`icon-btn${active ? ' active' : ''}${primary ? ' primary' : ''}${subtle ? ' subtle' : ''}`}
     disabled={disabled}
     title={title}
+    aria-label={title}
     onClick={onClick}
   >
     {children}
@@ -88,7 +90,8 @@ export const ColorField: React.FC<{
   <div className="field-box" style={{ gap: 6 }}>
     <input
       type="color"
-      value={/^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#D99B52'}
+      aria-label={`${label} color picker`}
+      value={/^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#7668F2'}
       onChange={(e) => onChange(e.target.value.toUpperCase())}
       style={{
         width: 16,
@@ -98,11 +101,13 @@ export const ColorField: React.FC<{
         borderRadius: 3,
         background: 'transparent',
         cursor: 'pointer',
+        flexShrink: 0,
       }}
     />
     <span className="field-label">{label}</span>
     <input
       className="field-input"
+      aria-label={`${label} hex value`}
       value={hex}
       onChange={(e) => {
         const val = e.target.value.toUpperCase();

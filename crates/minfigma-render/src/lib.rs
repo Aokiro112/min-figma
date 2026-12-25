@@ -268,6 +268,7 @@ fn emit_subtree(
     let is_container = matches!(
         node.kind,
         NodeKind::Frame
+            | NodeKind::Section
             | NodeKind::Component
             | NodeKind::ComponentSet
             | NodeKind::Instance
@@ -275,9 +276,10 @@ fn emit_subtree(
     );
 
     let frame_label_color = match node.kind {
-        NodeKind::Component | NodeKind::ComponentSet | NodeKind::Instance => "#A77BCA".to_string(),
-        NodeKind::Slide => "#D99B52".to_string(),
-        _ => "#8C8278".to_string(),
+        NodeKind::Component | NodeKind::ComponentSet | NodeKind::Instance => "#8B80FF".to_string(),
+        NodeKind::Slide => "#E6A94A".to_string(),
+        NodeKind::Section => "#C2C3CE".to_string(),
+        _ => "#9294A3".to_string(),
     };
 
     commands.push(RenderCommand::DrawNode {
@@ -356,11 +358,33 @@ fn build_render_geometry(
                 }
                 for reg in &net.regions {
                     for lp in &reg.loops {
-                        let pts: Vec<[f64; 2]> = lp
-                            .iter()
-                            .filter_map(|&idx| net.vertices.get(idx))
-                            .map(|v| [v.x, v.y])
-                            .collect();
+                        let mut pts: Vec<[f64; 2]> = Vec::new();
+                        for window_idx in 0..lp.len() {
+                            let a = lp[window_idx];
+                            let b = lp[(window_idx + 1) % lp.len()];
+                            if let Some(seg) =
+                                net.segments.iter().find(|s| s.start == a && s.end == b)
+                            {
+                                let seg_pts = flatten_segment(net, seg, 0.25);
+                                if !seg_pts.is_empty() {
+                                    pts.extend_from_slice(
+                                        &seg_pts[..seg_pts.len().saturating_sub(1)],
+                                    );
+                                }
+                            } else if let Some(seg) =
+                                net.segments.iter().find(|s| s.start == b && s.end == a)
+                            {
+                                let mut seg_pts = flatten_segment(net, seg, 0.25);
+                                seg_pts.reverse();
+                                if !seg_pts.is_empty() {
+                                    pts.extend_from_slice(
+                                        &seg_pts[..seg_pts.len().saturating_sub(1)],
+                                    );
+                                }
+                            } else if let Some(v) = net.vertices.get(a) {
+                                pts.push([v.x, v.y]);
+                            }
+                        }
                         if pts.len() >= 3 {
                             closed_loops.push(pts);
                         }
@@ -375,17 +399,33 @@ fn build_render_geometry(
         NodeKind::Connector => {
             let mut start = [node.x, node.y];
             let mut end = [node.x + node.width, node.y + node.height];
-            if let Some(sid) = &node.connector_start_id {
-                if let (Some(sn), Some(st)) = (page.nodes.get(sid), transforms.get(sid)) {
-                    let b = node_world_bounds(sn, *st);
-                    start = [b.center_x(), b.center_y()];
+            let start_bounds = node
+                .connector_start_id
+                .as_deref()
+                .and_then(|sid| Some((page.nodes.get(sid)?, transforms.get(sid)?)))
+                .map(|(sn, st)| node_world_bounds(sn, *st));
+            let end_bounds = node
+                .connector_end_id
+                .as_deref()
+                .and_then(|eid| Some((page.nodes.get(eid)?, transforms.get(eid)?)))
+                .map(|(en, et)| node_world_bounds(en, *et));
+
+            match (start_bounds, end_bounds) {
+                (Some(sb), Some(eb)) => {
+                    if eb.x > sb.right() {
+                        start = [sb.right(), sb.center_y()];
+                        end = [eb.x, eb.center_y()];
+                    } else if sb.x > eb.right() {
+                        start = [sb.x, sb.center_y()];
+                        end = [eb.right(), eb.center_y()];
+                    } else {
+                        start = [sb.center_x(), sb.center_y()];
+                        end = [eb.center_x(), eb.center_y()];
+                    }
                 }
-            }
-            if let Some(eid) = &node.connector_end_id {
-                if let (Some(en), Some(et)) = (page.nodes.get(eid), transforms.get(eid)) {
-                    let b = node_world_bounds(en, *et);
-                    end = [b.center_x(), b.center_y()];
-                }
+                (Some(sb), None) => start = [sb.right(), sb.center_y()],
+                (None, Some(eb)) => end = [eb.x, eb.center_y()],
+                (None, None) => {}
             }
             RenderGeometry::Connector { start, end }
         }
@@ -512,7 +552,7 @@ mod tests {
         assert_eq!(scene.stats.culled_nodes, 1);
         if let RenderCommand::DrawNode { fills, .. } = &scene.commands[0] {
             if let ResolvedPaint::Solid { css } = &fills[0] {
-                assert_eq!(css, "rgb(217, 155, 82)");
+                assert_eq!(css, "rgb(118, 104, 242)");
             } else {
                 panic!("Expected solid fill");
             }

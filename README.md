@@ -1,19 +1,19 @@
 # MIN-FIGMA
 
-An independent, clean-room, open-source desktop design, prototyping, and developer-handoff platform built with **Rust** and **Electron**.
+An independent, clean-room, open-source desktop design, prototyping, and developer-handoff studio built with **Rust**, **Electron**, and **React**.
 
-> **Clean-Room Notice:** MIN-FIGMA is an independent implementation inspired by publicly documented product workflows in modern interface design tools. It contains zero proprietary code, assets, or private protocols.
+> **Clean-Room Notice:** MIN-FIGMA is an independent implementation modeled after publicly documented interface design workflows. It contains zero proprietary code, private APIs, or trademarked assets.
 
 ---
 
 ## Core Architecture
 
-- **Rust Core (`crates/`)**: Document model (`.minfigma`), 2D vector geometry & boolean ops, Flexbox/Auto Layout solver (`taffy`), spatial culling & render display-list compiler, undo/redo command engine, crash recovery, Dev Mode CSS/token inspector, SVG export, and an MCP server.
+- **Rust Core (`crates/`)**: Versioned `.minfigma` document model, 2D vector geometry & boolean ops (`kurbo` + `i_overlay`), Flexbox/Grid Auto Layout solver (`taffy`), viewport-culled display-list compiler (`minfigma-render`), undo/redo command engine, crash recovery, Dev Mode CSS & W3C token inspector, SVG export, and an MCP stdio server.
 - **Native N-API Bridge (`crates/minfigma-napi`)**: In-process ABI-stable bridge (`napi-rs`) connecting Electron directly to Rust without background microservices.
-- **Electron Shell (`apps/desktop/electron`)**: Resource-conscious window lifecycle, native menus, file dialogs, OS integration, and keyboard shortcuts.
-- **React + TypeScript Studio (`apps/desktop/src`)**: High-density creative workspace with a warm obsidian/coffee design system, virtualized layers tree, interactive Canvas 2D renderer (dirty-flag on-demand rendering for ~0% idle CPU), inspector, Auto Layout controls, variables/modes, and prototype player.
-- **CLI Launcher (`crates/minfigma-cli`)**: Launch directly from any terminal with `min-figma`.
-- **Public Website (`apps/landing`)**: Independent product landing page and documentation entry point.
+- **Electron Shell (`apps/desktop/electron`)**: Window state persistence, native menus, file/image/export dialogs, crash recovery IPC, and keyboard shortcuts.
+- **React + TypeScript Studio (`apps/desktop/src`)**: 5-region UI3-aligned workspace (Navigation Rail, Pages & Layers Sidebar, HiDPI Canvas 2D renderer, Contextual Right Inspector with Design/Prototype/Dev modes, and Floating Bottom Toolbar Pill) styled with Graphite + Violet Dark/Light design tokens (`tokens.css`).
+- **CLI Launcher (`crates/minfigma-cli`)**: Launch from any terminal with `min-figma`.
+- **Public Website (`apps/landing`)**: Product showcase featuring real desktop screenshots, honest implementation matrix, source installation guide, and contributor docs.
 
 ---
 
@@ -48,11 +48,12 @@ npm install
 npm run build:native
 npm run build:desktop
 
-# Run desktop tests
+# Run typechecks and automated tests
+npm run typecheck
 npm test
 
-# Launch desktop app in dev/local mode
-npm run start
+# Launch desktop app in local mode
+npm start
 ```
 
 ---
@@ -60,6 +61,7 @@ npm run start
 ## Documentation
 
 - [Architecture](ARCHITECTURE.md)
+- [Design Reference & REA Audit](DESIGN_REFERENCE.md)
 - [Feature Matrix & Roadmap](ROADMAP.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Security & Privacy Policy](SECURITY.md)

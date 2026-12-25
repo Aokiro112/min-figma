@@ -1,38 +1,51 @@
 use minfigma_model::{
-    AutoLayout, AutoLayoutMode, AxisSizing, Color, CornerRadii, Document, Interaction,
-    InteractionAction, InteractionTrigger, LayoutAlign, Node, NodeKind, Page, Paint, Stroke,
-    StrokeAlign, StrokeCap, StrokeJoin, TextAlign, TextStyle, TransitionType, VectorNetwork,
-    VectorRegion, VectorSegment, VectorVertex, WindingRule, new_id,
+    AutoLayout, AutoLayoutMode, AxisSizing, Color, CommentMessage, CommentThread, CornerRadii,
+    Document, Effect, Interaction, InteractionAction, InteractionTrigger, LayoutAlign, Node,
+    NodeKind, Page, Paint, Stroke, StrokeAlign, StrokeCap, StrokeJoin, TextAlign, TextStyle,
+    TransitionType, VectorNetwork, VectorRegion, VectorSegment, VectorVertex, WindingRule, new_id,
 };
 
-/// Builds a rich, clean-room starter document demonstrating Design, Auto Layout,
-/// Components/Instances, Variable Modes, Prototyping, Whiteboarding, and Slides.
+/// Builds a clean-room starter document demonstrating Design, Sections, Auto Layout,
+/// Components/Instances, Variable Modes, Prototyping, Comments, Whiteboarding, and Slides.
 pub fn starter_showcase() -> Document {
-    let mut doc = Document::new("MIN-FIGMA Studio Starter");
+    let mut doc = Document::new("MIN-FIGMA Starter");
     let page1_id = doc.active_page_id.clone();
 
     if let Some(p1) = doc.pages.get_mut(0) {
         p1.name = "UI Design & Prototype".to_string();
+
+        // Section grouping the primary flow
+        let mut section = Node::new(
+            "sec_mobile_flow".into(),
+            "Mobile Onboarding Flow",
+            NodeKind::Section,
+            40.0,
+            16.0,
+            950.0,
+            760.0,
+        );
+        section.corner_radii = CornerRadii::uniform(16.0);
+        p1.insert_node(section, None);
 
         // Screen 1: Mobile Hero Frame with Auto Layout
         let mut frame1 = Node::new(
             "frame_home".into(),
             "Home Screen",
             NodeKind::Frame,
-            80.0,
-            60.0,
+            40.0,
+            44.0,
             390.0,
             680.0,
         );
-        frame1.corner_radii = CornerRadii::uniform(28.0);
+        frame1.corner_radii = CornerRadii::uniform(24.0);
         frame1.fills = vec![Paint::Solid {
-            color: Color::from_hex("#161310").unwrap(),
+            color: Color::from_hex("#292A35").unwrap(),
             variable_id: Some("var_surface".into()),
             visible: true,
         }];
         frame1.strokes = vec![Stroke {
             paint: Paint::Solid {
-                color: Color::from_hex("#3E332A").unwrap(),
+                color: Color::from_hex("#41424F").unwrap(),
                 variable_id: None,
                 visible: true,
             },
@@ -41,6 +54,14 @@ pub fn starter_showcase() -> Document {
             cap: StrokeCap::Butt,
             join: StrokeJoin::Miter,
             dash_pattern: vec![],
+            visible: true,
+        }];
+        frame1.effects = vec![Effect::DropShadow {
+            color: Color::rgba(0.0, 0.0, 0.0, 0.32),
+            offset_x: 0.0,
+            offset_y: 12.0,
+            blur: 28.0,
+            spread: 0.0,
             visible: true,
         }];
         frame1.auto_layout = AutoLayout {
@@ -60,7 +81,7 @@ pub fn starter_showcase() -> Document {
         };
         frame1.dev.ready_for_dev = true;
         frame1.dev.notes = "Primary landing frame using Theme Tokens variable bindings.".into();
-        p1.insert_node(frame1, None);
+        p1.insert_node(frame1, Some("sec_mobile_flow"));
 
         let mut badge = Node::new(
             "badge_pill".into(),
@@ -68,13 +89,26 @@ pub fn starter_showcase() -> Document {
             NodeKind::Frame,
             0.0,
             0.0,
-            160.0,
-            32.0,
+            168.0,
+            30.0,
         );
         badge.corner_radii = CornerRadii::uniform(999.0);
         badge.fills = vec![Paint::Solid {
-            color: Color::from_hex("#362023").unwrap(),
+            color: Color::from_hex("#342F59").unwrap(),
             variable_id: None,
+            visible: true,
+        }];
+        badge.strokes = vec![Stroke {
+            paint: Paint::Solid {
+                color: Color::from_hex("#7668F2").unwrap(),
+                variable_id: Some("var_accent".into()),
+                visible: true,
+            },
+            weight: 1.0,
+            align: StrokeAlign::Inside,
+            cap: StrokeCap::Butt,
+            join: StrokeJoin::Miter,
+            dash_pattern: vec![],
             visible: true,
         }];
         badge.auto_layout = AutoLayout {
@@ -98,20 +132,20 @@ pub fn starter_showcase() -> Document {
             NodeKind::Text,
             0.0,
             0.0,
-            132.0,
-            18.0,
+            140.0,
+            16.0,
         );
         badge_txt.text = Some("OPEN SOURCE STUDIO".into());
         badge_txt.text_style = Some(TextStyle {
-            font_family: "Inter".into(),
-            font_size: 11.0,
+            font_family: "JetBrains Mono".into(),
+            font_size: 10.0,
             font_weight: 600,
             line_height: 16.0,
-            letter_spacing: 1.1,
+            letter_spacing: 0.8,
             text_align: TextAlign::Center,
         });
         badge_txt.fills = vec![Paint::Solid {
-            color: Color::from_hex("#D99B52").unwrap(),
+            color: Color::from_hex("#8B80FF").unwrap(),
             variable_id: Some("var_accent".into()),
             visible: true,
         }];
@@ -124,19 +158,19 @@ pub fn starter_showcase() -> Document {
             0.0,
             0.0,
             342.0,
-            88.0,
+            84.0,
         );
         title.text = Some("Craft Precision Interfaces Locally.".into());
         title.text_style = Some(TextStyle {
-            font_family: "Instrument Serif".into(),
-            font_size: 36.0,
-            font_weight: 400,
-            line_height: 42.0,
-            letter_spacing: -0.4,
+            font_family: "Inter".into(),
+            font_size: 30.0,
+            font_weight: 700,
+            line_height: 36.0,
+            letter_spacing: -0.5,
             text_align: TextAlign::Left,
         });
         title.fills = vec![Paint::Solid {
-            color: Color::from_hex("#F3EDE6").unwrap(),
+            color: Color::from_hex("#F4F4F7").unwrap(),
             variable_id: Some("var_ink".into()),
             visible: true,
         }];
@@ -149,7 +183,7 @@ pub fn starter_showcase() -> Document {
             0.0,
             0.0,
             342.0,
-            66.0,
+            64.0,
         );
         body.text = Some(
             "Rust-powered geometry, Taffy Auto Layout, native .minfigma files, and offline-first developer handoff."
@@ -164,7 +198,7 @@ pub fn starter_showcase() -> Document {
             text_align: TextAlign::Left,
         });
         body.fills = vec![Paint::Solid {
-            color: Color::from_hex("#B5AAA0").unwrap(),
+            color: Color::from_hex("#C2C3CE").unwrap(),
             variable_id: None,
             visible: true,
         }];
@@ -181,13 +215,13 @@ pub fn starter_showcase() -> Document {
             180.0,
         );
         vector_card.fills = vec![Paint::Solid {
-            color: Color::from_hex("#392A16").unwrap(),
+            color: Color::from_hex("#342F59").unwrap(),
             variable_id: None,
             visible: true,
         }];
         vector_card.strokes = vec![Stroke {
             paint: Paint::Solid {
-                color: Color::from_hex("#D99B52").unwrap(),
+                color: Color::from_hex("#8B80FF").unwrap(),
                 variable_id: Some("var_accent".into()),
                 visible: true,
             },
@@ -254,7 +288,7 @@ pub fn starter_showcase() -> Document {
         });
         p1.insert_node(vector_card, Some("frame_home"));
 
-        // Reusable Primary Button Component placed inside Home Frame (with Prototype Navigation!)
+        // Reusable Primary Button Component placed inside Home Frame
         let mut cta_comp = Node::new(
             "comp_cta".into(),
             "Primary CTA",
@@ -262,11 +296,11 @@ pub fn starter_showcase() -> Document {
             0.0,
             0.0,
             342.0,
-            52.0,
+            48.0,
         );
-        cta_comp.corner_radii = CornerRadii::uniform(12.0);
+        cta_comp.corner_radii = CornerRadii::uniform(10.0);
         cta_comp.fills = vec![Paint::Solid {
-            color: Color::from_hex("#D99B52").unwrap(),
+            color: Color::from_hex("#7668F2").unwrap(),
             variable_id: Some("var_accent".into()),
             visible: true,
         }];
@@ -304,11 +338,11 @@ pub fn starter_showcase() -> Document {
             font_size: 14.0,
             font_weight: 600,
             line_height: 20.0,
-            letter_spacing: 0.2,
+            letter_spacing: 0.1,
             text_align: TextAlign::Center,
         });
         cta_label.fills = vec![Paint::Solid {
-            color: Color::from_hex("#080705").unwrap(),
+            color: Color::from_hex("#FFFFFF").unwrap(),
             variable_id: None,
             visible: true,
         }];
@@ -319,20 +353,20 @@ pub fn starter_showcase() -> Document {
             "frame_inspect".into(),
             "Specs Screen",
             NodeKind::Frame,
-            560.0,
-            60.0,
+            510.0,
+            44.0,
             390.0,
             680.0,
         );
-        frame2.corner_radii = CornerRadii::uniform(28.0);
+        frame2.corner_radii = CornerRadii::uniform(24.0);
         frame2.fills = vec![Paint::Solid {
-            color: Color::from_hex("#161310").unwrap(),
+            color: Color::from_hex("#292A35").unwrap(),
             variable_id: Some("var_surface".into()),
             visible: true,
         }];
         frame2.strokes = vec![Stroke {
             paint: Paint::Solid {
-                color: Color::from_hex("#3E332A").unwrap(),
+                color: Color::from_hex("#41424F").unwrap(),
                 variable_id: None,
                 visible: true,
             },
@@ -341,6 +375,14 @@ pub fn starter_showcase() -> Document {
             cap: StrokeCap::Butt,
             join: StrokeJoin::Miter,
             dash_pattern: vec![],
+            visible: true,
+        }];
+        frame2.effects = vec![Effect::DropShadow {
+            color: Color::rgba(0.0, 0.0, 0.0, 0.32),
+            offset_x: 0.0,
+            offset_y: 12.0,
+            blur: 28.0,
+            spread: 0.0,
             visible: true,
         }];
         frame2.auto_layout = AutoLayout {
@@ -354,7 +396,7 @@ pub fn starter_showcase() -> Document {
             counter_align: LayoutAlign::Stretch,
             ..Default::default()
         };
-        p1.insert_node(frame2, None);
+        p1.insert_node(frame2, Some("sec_mobile_flow"));
 
         let mut back_btn = Node::new(
             "btn_back".into(),
@@ -362,12 +404,12 @@ pub fn starter_showcase() -> Document {
             NodeKind::Frame,
             0.0,
             0.0,
-            110.0,
-            36.0,
+            104.0,
+            34.0,
         );
-        back_btn.corner_radii = CornerRadii::uniform(8.0);
+        back_btn.corner_radii = CornerRadii::uniform(6.0);
         back_btn.fills = vec![Paint::Solid {
-            color: Color::from_hex("#362023").unwrap(),
+            color: Color::from_hex("#383946").unwrap(),
             variable_id: None,
             visible: true,
         }];
@@ -398,7 +440,7 @@ pub fn starter_showcase() -> Document {
         back_txt.text = Some("<- Back".into());
         back_txt.text_style = Some(TextStyle {
             font_family: "Inter".into(),
-            font_size: 13.0,
+            font_size: 12.0,
             font_weight: 600,
             line_height: 18.0,
             letter_spacing: 0.0,
@@ -413,25 +455,92 @@ pub fn starter_showcase() -> Document {
             0.0,
             0.0,
             342.0,
-            40.0,
+            36.0,
         );
         spec_title.text = Some("Tokenized Architecture".into());
         spec_title.text_style = Some(TextStyle {
-            font_family: "Instrument Serif".into(),
-            font_size: 30.0,
-            font_weight: 400,
-            line_height: 36.0,
-            letter_spacing: 0.0,
+            font_family: "Inter".into(),
+            font_size: 24.0,
+            font_weight: 700,
+            line_height: 30.0,
+            letter_spacing: -0.3,
             text_align: TextAlign::Left,
         });
         spec_title.fills = vec![Paint::Solid {
-            color: Color::from_hex("#F3EDE6").unwrap(),
+            color: Color::from_hex("#F4F4F7").unwrap(),
             variable_id: Some("var_ink".into()),
             visible: true,
         }];
         p1.insert_node(spec_title, Some("frame_inspect"));
 
-        // Sticky note & connector beside the frames (FigJam-style annotation)
+        let mut spec_card = Node::new(
+            "spec_card".into(),
+            "Token Preview Card",
+            NodeKind::Frame,
+            0.0,
+            0.0,
+            342.0,
+            132.0,
+        );
+        spec_card.corner_radii = CornerRadii::uniform(10.0);
+        spec_card.fills = vec![Paint::Solid {
+            color: Color::from_hex("#30313C").unwrap(),
+            variable_id: None,
+            visible: true,
+        }];
+        spec_card.strokes = vec![Stroke {
+            paint: Paint::Solid {
+                color: Color::from_hex("#41424F").unwrap(),
+                variable_id: None,
+                visible: true,
+            },
+            weight: 1.0,
+            align: StrokeAlign::Inside,
+            cap: StrokeCap::Butt,
+            join: StrokeJoin::Miter,
+            dash_pattern: vec![],
+            visible: true,
+        }];
+        spec_card.auto_layout = AutoLayout {
+            mode: AutoLayoutMode::Vertical,
+            padding_top: 16.0,
+            padding_right: 16.0,
+            padding_bottom: 16.0,
+            padding_left: 16.0,
+            item_spacing: 8.0,
+            primary_align: LayoutAlign::Min,
+            counter_align: LayoutAlign::Stretch,
+            ..Default::default()
+        };
+        p1.insert_node(spec_card, Some("frame_inspect"));
+
+        let mut spec_code = Node::new(
+            "spec_code".into(),
+            "Token Summary",
+            NodeKind::Text,
+            0.0,
+            0.0,
+            310.0,
+            96.0,
+        );
+        spec_code.text =
+            Some("surface/panel: #292A35\nbrand/accent:  #7668F2\ntext/primary:  #F4F4F7".into());
+        spec_code.text_style = Some(TextStyle {
+            font_family: "JetBrains Mono".into(),
+            font_size: 12.0,
+            font_weight: 500,
+            line_height: 20.0,
+            letter_spacing: 0.0,
+            text_align: TextAlign::Left,
+        });
+        spec_code.fills = vec![Paint::Solid {
+            color: Color::from_hex("#C2C3CE").unwrap(),
+            variable_id: None,
+            visible: true,
+        }];
+        p1.insert_node(spec_code, Some("spec_card"));
+
+        // Sticky note & connector beside the section
         let mut sticky = Node::new(
             "sticky_note_1".into(),
             "Review Note",
@@ -442,7 +551,7 @@ pub fn starter_showcase() -> Document {
             160.0,
         );
         sticky.text = Some(
-            "Prototype tip:\nClick 'Play' in the top bar and click 'Open Specs Screen ->' to test transitions."
+            "Prototype tip:\nClick Play in the right panel and click 'Open Specs Screen ->' to test transitions."
                 .into(),
         );
         p1.insert_node(sticky, None);
@@ -459,6 +568,20 @@ pub fn starter_showcase() -> Document {
         conn.connector_start_id = Some("frame_inspect".into());
         conn.connector_end_id = Some("sticky_note_1".into());
         p1.insert_node(conn, None);
+
+        p1.comments.push(CommentThread {
+            id: "cmt_1".into(),
+            x: 425.0,
+            y: 80.0,
+            node_id: Some("frame_home".into()),
+            resolved: false,
+            messages: vec![CommentMessage {
+                id: "msg_1".into(),
+                author: "Local Reviewer".into(),
+                text: "Verify Auto Layout padding and contrast in Light Studio mode.".into(),
+                created_at: "2026-12-25T12:00:00Z".into(),
+            }],
+        });
     }
 
     // Page 2: Presentation Deck (Slides mode demo)
@@ -473,8 +596,21 @@ pub fn starter_showcase() -> Document {
         540.0,
     );
     slide1.fills = vec![Paint::Solid {
-        color: Color::from_hex("#080705").unwrap(),
+        color: Color::from_hex("#20212B").unwrap(),
         variable_id: None,
+        visible: true,
+    }];
+    slide1.strokes = vec![Stroke {
+        paint: Paint::Solid {
+            color: Color::from_hex("#41424F").unwrap(),
+            variable_id: None,
+            visible: true,
+        },
+        weight: 1.5,
+        align: StrokeAlign::Inside,
+        cap: StrokeCap::Butt,
+        join: StrokeJoin::Miter,
+        dash_pattern: vec![],
         visible: true,
     }];
     slide1.presenter_notes =
@@ -492,11 +628,11 @@ pub fn starter_showcase() -> Document {
     );
     s1_title.text = Some("MIN-FIGMA: Local-First Design Engineering".into());
     s1_title.text_style = Some(TextStyle {
-        font_family: "Instrument Serif".into(),
-        font_size: 46.0,
-        font_weight: 400,
-        line_height: 54.0,
-        letter_spacing: -0.5,
+        font_family: "Inter".into(),
+        font_size: 40.0,
+        font_weight: 700,
+        line_height: 48.0,
+        letter_spacing: -0.6,
         text_align: TextAlign::Left,
     });
     slides_page.insert_node(s1_title, Some("slide_1"));

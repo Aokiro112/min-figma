@@ -7,10 +7,10 @@ use minfigma_geom::{
 };
 use minfigma_layout::{apply_constraints_on_parent_resize, run_auto_layout_for_page};
 use minfigma_model::{
-    AutoLayout, AutoLayoutMode, ChildLayoutProps, Constraints, CornerRadii, DevAnnotation,
-    Document, DocumentError, Effect, Interaction, Node, NodeId, NodeKind, Page, Paint, Stroke,
-    TextStyle, Variable, VariableValue, VectorNetwork, migrate_and_parse_document, new_id,
-    validate_document,
+    AssetEntry, AutoLayout, AutoLayoutMode, ChildLayoutProps, Color, CommentMessage, CommentThread,
+    Constraints, CornerRadii, DevAnnotation, Document, DocumentError, Effect, Interaction, Node,
+    NodeId, NodeKind, Page, Paint, Stroke, TextStyle, Variable, VariableValue, VectorNetwork,
+    migrate_and_parse_document, new_id, validate_document,
 };
 use minfigma_render::{RenderScene, Viewport, compile_display_list};
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,15 @@ impl From<DistributeOpDto> for DistributeOp {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReorderDirection {
+    BringForward,
+    SendBackward,
+    BringToFront,
+    SendToBack,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Command {
@@ -132,6 +141,10 @@ pub enum Command {
         node_id: NodeId,
         new_parent_id: Option<NodeId>,
         index: Option<usize>,
+    },
+    ReorderNode {
+        node_id: NodeId,
+        direction: ReorderDirection,
     },
     GroupNodes {
         node_ids: Vec<NodeId>,
@@ -160,6 +173,10 @@ pub enum Command {
         x: f64,
         y: f64,
     },
+    SwapInstance {
+        instance_id: NodeId,
+        component_id: NodeId,
+    },
     AddPage {
         name: String,
     },
@@ -169,6 +186,12 @@ pub enum Command {
     RenamePage {
         page_id: String,
         name: String,
+    },
+    DeletePage {
+        page_id: String,
+    },
+    SetPageBackground {
+        color: Color,
     },
     SetVariableMode {
         collection_id: String,
@@ -184,6 +207,30 @@ pub enum Command {
         variable_id: String,
         mode_id: String,
         value: VariableValue,
+    },
+    DeleteVariable {
+        collection_id: String,
+        variable_id: String,
+    },
+    AddAsset {
+        entry: AssetEntry,
+    },
+    AddComment {
+        x: f64,
+        y: f64,
+        node_id: Option<NodeId>,
+        text: String,
+    },
+    ReplyComment {
+        thread_id: String,
+        text: String,
+    },
+    ResolveComment {
+        thread_id: String,
+        resolved: bool,
+    },
+    DeleteComment {
+        thread_id: String,
     },
     RenameDocument {
         name: String,
@@ -479,6 +526,13 @@ impl Engine {
                 reparent_node_in_page(page, &node_id, new_parent_id.as_deref(), index)?;
                 run_auto_layout_for_page(page);
             }
+            Command::ReorderNode { node_id, direction } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                reorder_node_in_page(page, &node_id, direction)?;
+            }
             Command::GroupNodes { node_ids, name } => {
                 if node_ids.is_empty() {
                     return Err("Select at least one node to group".into());
@@ -636,6 +690,30 @@ impl Engine {
                 }
                 created_ids.push(inst_id);
             }
+            Command::SwapInstance {
+                instance_id,
+                component_id,
+            } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let comp = page
+                    .nodes
+                    .get(&component_id)
+                    .cloned()
+                    .ok_or_else(|| "Component not found".to_string())?;
+                let inst = page
+                    .nodes
+                    .get_mut(&instance_id)
+                    .ok_or_else(|| "Instance not found".to_string())?;
+                inst.component_id = Some(component_id);
+                inst.fills = comp.fills;
+                inst.strokes = comp.strokes;
+                inst.corner_radii = comp.corner_radii;
+                inst.effects = comp.effects;
+                inst.name = format!("{} Instance", comp.name);
+            }
             Command::AddPage { name } => {
                 let pid = new_id("page");
                 let page = Page::new(pid.clone(), name);
@@ -656,6 +734,22 @@ impl Engine {
                     .find(|p| p.id == page_id)
                     .ok_or_else(|| "Page not found".to_string())?;
                 p.name = name;
+            }
+            Command::DeletePage { page_id } => {
+                if self.document.pages.len() <= 1 {
+                    return Err("Cannot delete the last page in a document".into());
+                }
+                self.document.pages.retain(|p| p.id != page_id);
+                if self.document.active_page_id == page_id {
+                    self.document.active_page_id = self.document.pages[0].id.clone();
+                }
+            }
+            Command::SetPageBackground { color } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                page.background = color;
             }
             Command::SetVariableMode {
                 collection_id,
@@ -713,6 +807,88 @@ impl Engine {
                     .find(|v| v.id == variable_id)
                     .ok_or_else(|| "Variable not found".to_string())?;
                 var.values_by_mode.insert(mode_id, value);
+            }
+            Command::DeleteVariable {
+                collection_id,
+                variable_id,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                col.variables.retain(|v| v.id != variable_id);
+            }
+            Command::AddAsset { entry } => {
+                let id = entry.id.clone();
+                self.document.assets.insert(id.clone(), entry);
+                created_ids.push(id);
+            }
+            Command::AddComment {
+                x,
+                y,
+                node_id,
+                text,
+            } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let tid = new_id("cmt");
+                page.comments.push(CommentThread {
+                    id: tid.clone(),
+                    x,
+                    y,
+                    node_id,
+                    resolved: false,
+                    messages: vec![CommentMessage {
+                        id: new_id("msg"),
+                        author: "Local User".to_string(),
+                        text,
+                        created_at: "local".to_string(),
+                    }],
+                });
+                created_ids.push(tid);
+            }
+            Command::ReplyComment { thread_id, text } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let thread = page
+                    .comments
+                    .iter_mut()
+                    .find(|c| c.id == thread_id)
+                    .ok_or_else(|| "Comment thread not found".to_string())?;
+                thread.messages.push(CommentMessage {
+                    id: new_id("msg"),
+                    author: "Local User".to_string(),
+                    text,
+                    created_at: "local".to_string(),
+                });
+            }
+            Command::ResolveComment {
+                thread_id,
+                resolved,
+            } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let thread = page
+                    .comments
+                    .iter_mut()
+                    .find(|c| c.id == thread_id)
+                    .ok_or_else(|| "Comment thread not found".to_string())?;
+                thread.resolved = resolved;
+            }
+            Command::DeleteComment { thread_id } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                page.comments.retain(|c| c.id != thread_id);
             }
             Command::RenameDocument { name } => {
                 self.document.name = name;
@@ -873,6 +1049,61 @@ impl Engine {
             lines.push(format!("font-size: {:.0}px;", ts.font_size));
             lines.push(format!("font-weight: {};", ts.font_weight));
             lines.push(format!("line-height: {:.0}px;", ts.line_height));
+            if ts.letter_spacing.abs() > 1e-3 {
+                lines.push(format!("letter-spacing: {:.1}px;", ts.letter_spacing));
+            }
+            lines.push(format!(
+                "text-align: {};",
+                format!("{:?}", ts.text_align).to_lowercase()
+            ));
+        }
+
+        if node.clip_content {
+            lines.push("overflow: hidden;".into());
+        }
+
+        let mut shadows = Vec::new();
+        for eff in &node.effects {
+            match eff {
+                Effect::DropShadow {
+                    color,
+                    offset_x,
+                    offset_y,
+                    blur,
+                    spread,
+                    visible: true,
+                } => shadows.push(format!(
+                    "{:.0}px {:.0}px {:.0}px {:.0}px {}",
+                    offset_x,
+                    offset_y,
+                    blur,
+                    spread,
+                    color.to_css_rgba()
+                )),
+                Effect::InnerShadow {
+                    color,
+                    offset_x,
+                    offset_y,
+                    blur,
+                    spread,
+                    visible: true,
+                } => shadows.push(format!(
+                    "inset {:.0}px {:.0}px {:.0}px {:.0}px {}",
+                    offset_x,
+                    offset_y,
+                    blur,
+                    spread,
+                    color.to_css_rgba()
+                )),
+                Effect::LayerBlur {
+                    radius,
+                    visible: true,
+                } => lines.push(format!("filter: blur({:.0}px);", radius)),
+                _ => {}
+            }
+        }
+        if !shadows.is_empty() {
+            lines.push(format!("box-shadow: {};", shadows.join(", ")));
         }
 
         if node.auto_layout.mode != AutoLayoutMode::None {
@@ -1264,6 +1495,55 @@ fn reparent_node_in_page(
     Ok(())
 }
 
+fn reorder_node_in_page(
+    page: &mut Page,
+    node_id: &str,
+    direction: ReorderDirection,
+) -> Result<(), String> {
+    let parent_id = page
+        .nodes
+        .get(node_id)
+        .ok_or_else(|| format!("Node '{node_id}' not found"))?
+        .parent_id
+        .clone();
+
+    let list = if let Some(pid) = parent_id {
+        &mut page
+            .nodes
+            .get_mut(&pid)
+            .ok_or_else(|| "Parent missing".to_string())?
+            .children
+    } else {
+        &mut page.root_ids
+    };
+
+    let Some(pos) = list.iter().position(|id| id == node_id) else {
+        return Err("Node not found in parent list".into());
+    };
+    let len = list.len();
+    match direction {
+        ReorderDirection::BringForward => {
+            if pos + 1 < len {
+                list.swap(pos, pos + 1);
+            }
+        }
+        ReorderDirection::SendBackward => {
+            if pos > 0 {
+                list.swap(pos, pos - 1);
+            }
+        }
+        ReorderDirection::BringToFront => {
+            let id = list.remove(pos);
+            list.push(id);
+        }
+        ReorderDirection::SendToBack => {
+            let id = list.remove(pos);
+            list.insert(0, id);
+        }
+    }
+    Ok(())
+}
+
 fn align_nodes_in_page(page: &mut Page, node_ids: &[NodeId], align: AlignOp) {
     let nodes: Vec<Node> = node_ids
         .iter()
@@ -1393,7 +1673,7 @@ mod tests {
 
         let tokens = eng.export_tokens_json();
         assert!(tokens.contains("Theme Tokens"));
-        assert!(tokens.contains("#D99B52"));
+        assert!(tokens.contains("#7668F2"));
 
         let first_id = eng.document.active_page().unwrap().root_ids[0].clone();
         let css = eng.inspect_node(&first_id).unwrap();

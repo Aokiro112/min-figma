@@ -1,5 +1,6 @@
 export type NodeKind =
   | 'FRAME'
+  | 'SECTION'
   | 'GROUP'
   | 'RECTANGLE'
   | 'ELLIPSE'
@@ -19,10 +20,15 @@ export type NodeKind =
 
 export type StudioMode = 'design' | 'draw' | 'whiteboard' | 'slides' | 'dev';
 
+export type NavRailTab = 'files' | 'layers' | 'assets' | 'variables' | 'plugins' | 'search' | 'comments';
+
+export type InspectorTab = 'design' | 'prototype' | 'dev';
+
 export type ToolKind =
   | 'select'
   | 'hand'
   | 'frame'
+  | 'section'
   | 'rectangle'
   | 'ellipse'
   | 'line'
@@ -30,10 +36,12 @@ export type ToolKind =
   | 'polygon'
   | 'star'
   | 'pen'
+  | 'pencil'
   | 'text'
   | 'sticky'
   | 'connector'
-  | 'slide';
+  | 'slide'
+  | 'comment';
 
 export interface Color {
   r: number;
@@ -175,12 +183,29 @@ export interface StudioNode {
   presenter_notes?: string | null;
 }
 
+export interface CommentMessage {
+  id: string;
+  author: string;
+  text: string;
+  created_at: string;
+}
+
+export interface CommentThread {
+  id: string;
+  x: number;
+  y: number;
+  node_id: string | null;
+  resolved: boolean;
+  messages: CommentMessage[];
+}
+
 export interface Page {
   id: string;
   name: string;
   background: Color;
   nodes: Record<string, StudioNode>;
   root_ids: string[];
+  comments?: CommentThread[];
 }
 
 export type VariableValue =
@@ -201,6 +226,23 @@ export interface VariableCollection {
   }>;
 }
 
+export interface AssetEntry {
+  id: string;
+  mime_type: string;
+  data_base64: string;
+  width: number;
+  height: number;
+}
+
+export interface SharedStyle {
+  id: string;
+  name: string;
+  kind:
+    | { type: 'COLOR'; paint: Paint }
+    | { type: 'TEXT'; style: TextStyle }
+    | { type: 'EFFECT'; effects: Effect[] };
+}
+
 export interface StudioDocument {
   schema_version: number;
   id: string;
@@ -208,6 +250,8 @@ export interface StudioDocument {
   active_page_id: string;
   pages: Page[];
   collections: VariableCollection[];
+  styles?: SharedStyle[];
+  assets?: Record<string, AssetEntry>;
 }
 
 export interface StudioState {
@@ -314,6 +358,9 @@ export interface MinFigmaBridge {
   getState: () => Promise<StudioState>;
   newBlank: (name: string) => Promise<StudioState>;
   newStarter: () => Promise<StudioState>;
+  hasRecovery: () => Promise<boolean>;
+  restoreRecovery: () => Promise<StudioState | null>;
+  discardRecovery: () => Promise<boolean>;
   dispatch: (command: unknown) => Promise<CommandOutcome>;
   pushCheckpoint: () => Promise<boolean>;
   undo: () => Promise<CommandOutcome | null>;
@@ -326,8 +373,10 @@ export interface MinFigmaBridge {
   exportSvg: (pageId: string | null) => Promise<string>;
   exportTokens: () => Promise<string>;
   openDialog: () => Promise<StudioState | null>;
+  openImageDialog: () => Promise<{ name: string; mimeType: string; dataBase64: string } | null>;
   save: (forceSaveAs?: boolean) => Promise<{ savedPath: string; dirty: boolean } | null>;
   exportSvgDialog: () => Promise<string | null>;
+  exportPngDialog: (dataUrl: string) => Promise<string | null>;
   exportTokensDialog: () => Promise<string | null>;
   validatePluginManifest: (raw: string) => Promise<unknown>;
   getMetrics: () => Promise<{ rssMb: number; heapUsedMb: number }>;
@@ -347,7 +396,7 @@ export function colorToHex(c: Color): string {
 
 export function hexToColor(hex: string, alpha = 1): Color {
   const clean = hex.trim().replace('#', '');
-  if (clean.length !== 6) return { r: 0.85, g: 0.61, b: 0.32, a: alpha };
+  if (clean.length !== 6) return { r: 0.463, g: 0.408, b: 0.949, a: alpha };
   return {
     r: parseInt(clean.slice(0, 2), 16) / 255,
     g: parseInt(clean.slice(2, 4), 16) / 255,

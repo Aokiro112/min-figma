@@ -35,15 +35,19 @@ export const PresentationPlayer: React.FC<PresentationPlayerProps> = ({ page, on
       <div className="modal-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontWeight: 600 }}>Presentation Mode</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>
+          <span className="statusbar-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {slides.length > 0 ? `${index + 1} / ${slides.length}` : '0 / 0'}
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <IconButton disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))}>
+          <IconButton subtle disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))}>
             <ChevronLeft size={14} />
           </IconButton>
-          <IconButton disabled={index >= slides.length - 1} onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}>
+          <IconButton
+            subtle
+            disabled={index >= slides.length - 1}
+            onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}
+          >
             <ChevronRight size={14} />
           </IconButton>
           <IconButton primary onClick={onClose}>
@@ -63,7 +67,7 @@ export const PresentationPlayer: React.FC<PresentationPlayerProps> = ({ page, on
                 height: slide.height,
                 maxWidth: '90vw',
                 maxHeight: '70vh',
-                background: slide.fills[0]?.type === 'SOLID' ? colorToHex(slide.fills[0].color) : '#080705',
+                background: slide.fills[0]?.type === 'SOLID' ? colorToHex(slide.fills[0].color) : '#20212B',
                 border: '1px solid var(--border-strong)',
                 borderRadius: 12,
                 overflow: 'hidden',
@@ -81,7 +85,7 @@ export const PresentationPlayer: React.FC<PresentationPlayerProps> = ({ page, on
                       top: c.y,
                       width: c.width,
                       height: c.height,
-                      color: c.fills[0]?.type === 'SOLID' ? colorToHex(c.fills[0].color) : '#F3EDE6',
+                      color: c.fills[0]?.type === 'SOLID' ? colorToHex(c.fills[0].color) : '#F4F4F7',
                       fontFamily: c.text_style ? `"${c.text_style.font_family}", sans-serif` : undefined,
                       fontSize: c.text_style?.font_size,
                       fontWeight: c.text_style?.font_weight,
@@ -97,13 +101,13 @@ export const PresentationPlayer: React.FC<PresentationPlayerProps> = ({ page, on
                 style={{
                   maxWidth: 720,
                   padding: '10px 14px',
-                  background: 'var(--bg-panel)',
-                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--surface-1)',
+                  border: '1px solid var(--border)',
                   borderRadius: 'var(--radius-md)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                <strong style={{ color: 'var(--accent-primary)' }}>Presenter Notes:</strong> {slide.presenter_notes}
+                <strong style={{ color: 'var(--accent)' }}>Presenter Notes:</strong> {slide.presenter_notes}
               </div>
             )}
           </>

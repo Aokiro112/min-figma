@@ -21,8 +21,14 @@ Thumbs.db
 *.swo
 
 # Local research references & third-party inspiration assets (not for redistribution)
+assets/
 Assests/
 *.docx
+
+# Recovery & local desktop state
+*.minfigma.recovery
+*.minfigma.tmp
+window-state.json
 
 # Editor & test caches
 .vitest/

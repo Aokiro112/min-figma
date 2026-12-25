@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  AssetEntry,
+  InspectorTab,
   Page,
   RenderCommand,
   RenderScene,
@@ -9,7 +11,7 @@ import {
   ToolKind,
 } from '../types/studio';
 
-interface ViewportState {
+export interface ViewportState {
   x: number;
   y: number;
   zoom: number;
@@ -17,20 +19,26 @@ interface ViewportState {
 
 interface CanvasStageProps {
   page: Page;
+  assets: Record<string, AssetEntry>;
   revision: number;
   tool: ToolKind;
+  inspectorTab: InspectorTab;
   selectedIds: string[];
   viewport: ViewportState;
   onViewportChange: (vp: ViewportState) => void;
+  onCursorWorldChange: (pt: { x: number; y: number }) => void;
+  onRenderStatsChange: (stats: { drawn: number; total: number }) => void;
   onSelect: (ids: string[]) => void;
   onToolComplete: () => void;
+  onContextMenuCanvas: (e: React.MouseEvent, hitId: string | null) => void;
+  onAddComment: (wx: number, wy: number, text: string) => void;
   onDispatch: (cmd: unknown) => Promise<void>;
   onCheckpoint: () => Promise<void>;
   hitTest: (wx: number, wy: number) => Promise<string | null>;
   hitTestBox: (x: number, y: number, w: number, h: number) => Promise<string[]>;
   computeSnap: (nodeId: string, x: number, y: number) => Promise<{ dx: number; dy: number; guides: SnapGuide[] }>;
   renderScene: (x: number, y: number, w: number, h: number, zoom: number) => Promise<RenderScene>;
-  metrics: { rssMb: number; heapUsedMb: number } | null;
+  canvasElementRef?: React.RefObject<HTMLCanvasElement | null>;
 }
 
 type DragInteraction =
@@ -57,39 +65,64 @@ type DragInteraction =
       origW: number;
       origH: number;
     }
-  | { kind: 'create'; tool: ToolKind; startWx: number; startWy: number; curWx: number; curWy: number };
+  | { kind: 'create'; tool: ToolKind; startWx: number; startWy: number; curWx: number; curWy: number }
+  | { kind: 'pencil'; points: Array<[number, number]> };
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   page,
+  assets,
   revision,
   tool,
+  inspectorTab,
   selectedIds,
   viewport,
   onViewportChange,
+  onCursorWorldChange,
+  onRenderStatsChange,
   onSelect,
   onToolComplete,
+  onContextMenuCanvas,
+  onAddComment,
   onDispatch,
   onCheckpoint,
   hitTest,
   hitTestBox,
   computeSnap,
   renderScene,
-  metrics,
+  canvasElementRef,
 }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const internalCanvasRef = React.useRef<HTMLCanvasElement>(null);
+  const canvasRef = canvasElementRef ?? internalCanvasRef;
+  const imageCacheRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
+
   const [size, setSize] = React.useState({ width: 900, height: 700 });
   const [scene, setScene] = React.useState<RenderScene | null>(null);
   const [guides, setGuides] = React.useState<SnapGuide[]>([]);
   const [cursorWorld, setCursorWorld] = React.useState({ x: 0, y: 0 });
   const [spacePressed, setSpacePressed] = React.useState(false);
   const [penPoints, setPenPoints] = React.useState<Array<[number, number]>>([]);
+  const [pencilPreview, setPencilPreview] = React.useState<Array<[number, number]>>([]);
   const [editingTextId, setEditingTextId] = React.useState<string | null>(null);
   const [editingTextVal, setEditingTextVal] = React.useState('');
+  const [commentDraft, setCommentDraft] = React.useState<{ wx: number; wy: number; text: string } | null>(null);
+  const [imageTick, setImageTick] = React.useState(0);
 
   const dragRef = React.useRef<DragInteraction | null>(null);
   const [marqueeRect, setMarqueeRect] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [draftBox, setDraftBox] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  // Preload image assets into HTMLImageElement cache
+  React.useEffect(() => {
+    for (const [id, entry] of Object.entries(assets)) {
+      if (!imageCacheRef.current.has(id)) {
+        const img = new Image();
+        img.onload = () => setImageTick((t) => t + 1);
+        img.src = `data:${entry.mime_type};base64,${entry.data_base64}`;
+        imageCacheRef.current.set(id, img);
+      }
+    }
+  }, [assets]);
 
   // Resize observer for HiDPI canvas
   React.useEffect(() => {
@@ -97,7 +130,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0].contentRect;
-      setSize({ width: Math.max(100, Math.floor(rect.width)), height: Math.max(100, Math.floor(rect.height)) });
+      setSize({
+        width: Math.max(100, Math.floor(rect.width)),
+        height: Math.max(100, Math.floor(rect.height)),
+      });
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -106,14 +142,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   // Space key pan + Pen Enter/Escape
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
         setSpacePressed(true);
       }
       if (e.key === 'Enter' && tool === 'pen' && penPoints.length >= 2) {
         void commitPenPath(false);
       }
-      if (e.key === 'Escape' && tool === 'pen') {
-        setPenPoints([]);
+      if (e.key === 'Escape') {
+        if (tool === 'pen') setPenPoints([]);
+        if (commentDraft) setCommentDraft(null);
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -131,12 +169,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   React.useEffect(() => {
     let active = true;
     void renderScene(viewport.x, viewport.y, size.width, size.height, viewport.zoom).then((nextScene) => {
-      if (active) setScene(nextScene);
+      if (active) {
+        setScene(nextScene);
+        onRenderStatsChange({
+          drawn: nextScene.stats.drawn_nodes,
+          total: nextScene.stats.total_nodes,
+        });
+      }
     });
     return () => {
       active = false;
     };
-  }, [revision, viewport.x, viewport.y, viewport.zoom, size.width, size.height, renderScene]);
+  }, [revision, viewport.x, viewport.y, viewport.zoom, size.width, size.height, renderScene, onRenderStatsChange]);
 
   const screenToWorld = (clientX: number, clientY: number): [number, number] => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -160,15 +204,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.scale(dpr, dpr);
 
     // Background
-    ctx.fillStyle = scene.background_css || '#110F0D';
+    ctx.fillStyle = scene.background_css || '#171923';
     ctx.fillRect(0, 0, size.width, size.height);
 
-    // Subtle canvas grid dots when zoomed in enough
+    // Subtle canvas dot grid
     if (viewport.zoom >= 0.45) {
       const step = 32 * viewport.zoom;
       const offsetX = ((-viewport.x * viewport.zoom) % step + step) % step;
       const offsetY = ((-viewport.y * viewport.zoom) % step + step) % step;
-      ctx.fillStyle = 'rgba(243, 237, 230, 0.06)';
+      ctx.fillStyle = 'rgba(194, 195, 206, 0.08)';
       for (let gx = offsetX; gx < size.width; gx += step) {
         for (let gy = offsetY; gy < size.height; gy += step) {
           ctx.fillRect(gx, gy, 1.2, 1.2);
@@ -182,7 +226,57 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.translate(-viewport.x, -viewport.y);
 
     for (const cmd of scene.commands) {
-      drawCommand(ctx, cmd);
+      drawCommand(ctx, cmd, imageCacheRef.current);
+    }
+
+    // Prototype connection noodles in Prototype inspector tab
+    if (inspectorTab === 'prototype') {
+      for (const node of Object.values(page.nodes)) {
+        if (!node.visible || node.interactions.length === 0) continue;
+        const sx = getWorldX(page, node) + node.width;
+        const sy = getWorldY(page, node) + node.height / 2;
+        for (const inter of node.interactions) {
+          if (inter.action.type === 'NAVIGATE' || inter.action.type === 'OPEN_OVERLAY') {
+            const target = page.nodes[inter.action.target_frame_id];
+            if (!target) continue;
+            const ex = getWorldX(page, target);
+            const ey = getWorldY(page, target) + Math.min(80, target.height / 2);
+            ctx.save();
+            ctx.strokeStyle = '#8B80FF';
+            ctx.lineWidth = 2 / viewport.zoom;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.bezierCurveTo((sx + ex) / 2, sy, (sx + ex) / 2, ey, ex, ey);
+            ctx.stroke();
+            drawArrowHead(ctx, (sx + ex) / 2, ey, ex, ey, 9 / viewport.zoom);
+            ctx.fillStyle = '#7668F2';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4.5 / viewport.zoom, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // Comment pins on canvas
+    for (let i = 0; i < (page.comments ?? []).length; i += 1) {
+      const cmt = page.comments![i];
+      ctx.save();
+      const r = 12 / viewport.zoom;
+      ctx.fillStyle = cmt.resolved ? '#555766' : '#7668F2';
+      ctx.strokeStyle = '#F4F4F7';
+      ctx.lineWidth = 1.5 / viewport.zoom;
+      ctx.beginPath();
+      ctx.arc(cmt.x, cmt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `600 ${10 / viewport.zoom}px Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), cmt.x, cmt.y);
+      ctx.restore();
     }
 
     // Selection boxes & resize handles
@@ -191,7 +285,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       if (!node) continue;
       const wx = getWorldX(page, node);
       const wy = getWorldY(page, node);
-      const color = node.kind === 'COMPONENT' || node.kind === 'INSTANCE' ? '#A77BCA' : '#4A90E2';
+      const color =
+        node.kind === 'COMPONENT' || node.kind === 'INSTANCE' ? '#A69EFF' : '#8B80FF';
 
       ctx.save();
       ctx.translate(wx + node.width / 2, wy + node.height / 2);
@@ -202,7 +297,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ctx.lineWidth = 1.5 / viewport.zoom;
       ctx.strokeRect(0, 0, node.width, node.height);
 
-      if (selectedIds.length === 1) {
+      if (selectedIds.length === 1 && !node.locked) {
         const hs = 7 / viewport.zoom;
         const pts: Array<[number, number]> = [
           [0, 0],
@@ -214,7 +309,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           [0, node.height],
           [0, node.height / 2],
         ];
-        ctx.fillStyle = '#F3EDE6';
+        ctx.fillStyle = '#FFFFFF';
         for (const [hx, hy] of pts) {
           ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
           ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
@@ -226,7 +321,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Snap guides
     for (const g of guides) {
       ctx.save();
-      ctx.strokeStyle = '#E86F93';
+      ctx.strokeStyle = '#E36B72';
       ctx.lineWidth = 1 / viewport.zoom;
       ctx.setLineDash([4 / viewport.zoom, 3 / viewport.zoom]);
       ctx.beginPath();
@@ -244,7 +339,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Pen tool preview
     if (penPoints.length > 0) {
       ctx.save();
-      ctx.strokeStyle = '#D99B52';
+      ctx.strokeStyle = '#8B80FF';
       ctx.lineWidth = 1.8 / viewport.zoom;
       ctx.beginPath();
       ctx.moveTo(penPoints[0][0], penPoints[0][1]);
@@ -254,7 +349,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ctx.lineTo(cursorWorld.x, cursorWorld.y);
       ctx.stroke();
       for (const [px, py] of penPoints) {
-        ctx.fillStyle = '#F3EDE6';
+        ctx.fillStyle = '#F4F4F7';
         ctx.beginPath();
         ctx.arc(px, py, 4 / viewport.zoom, 0, Math.PI * 2);
         ctx.fill();
@@ -263,11 +358,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ctx.restore();
     }
 
+    // Pencil freehand preview
+    if (pencilPreview.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = '#8B80FF';
+      ctx.lineWidth = 2.2 / viewport.zoom;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pencilPreview[0][0], pencilPreview[0][1]);
+      for (let i = 1; i < pencilPreview.length; i += 1) {
+        ctx.lineTo(pencilPreview[i][0], pencilPreview[i][1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Marquee selection box
     if (marqueeRect) {
       ctx.save();
-      ctx.fillStyle = 'rgba(74, 144, 226, 0.14)';
-      ctx.strokeStyle = '#4A90E2';
+      ctx.fillStyle = 'rgba(139, 128, 255, 0.14)';
+      ctx.strokeStyle = '#8B80FF';
       ctx.lineWidth = 1 / viewport.zoom;
       ctx.fillRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
       ctx.strokeRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
@@ -277,8 +388,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Draft creation box
     if (draftBox) {
       ctx.save();
-      ctx.fillStyle = 'rgba(217, 155, 82, 0.16)';
-      ctx.strokeStyle = '#D99B52';
+      ctx.fillStyle = 'rgba(118, 104, 242, 0.16)';
+      ctx.strokeStyle = '#7668F2';
       ctx.lineWidth = 1.2 / viewport.zoom;
       ctx.fillRect(draftBox.x, draftBox.y, draftBox.w, draftBox.h);
       ctx.strokeRect(draftBox.x, draftBox.y, draftBox.w, draftBox.h);
@@ -287,21 +398,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     ctx.restore();
     ctx.restore();
-  }, [scene, size, viewport, selectedIds, page, guides, marqueeRect, draftBox, penPoints, cursorWorld]);
+  }, [
+    scene,
+    size,
+    viewport,
+    selectedIds,
+    page,
+    inspectorTab,
+    guides,
+    marqueeRect,
+    draftBox,
+    penPoints,
+    pencilPreview,
+    cursorWorld,
+    imageTick,
+    canvasRef,
+  ]);
 
-  const commitPenPath = async (closed: boolean) => {
-    if (penPoints.length < 2) {
-      setPenPoints([]);
-      return;
-    }
-    const xs = penPoints.map((p) => p[0]);
-    const ys = penPoints.map((p) => p[1]);
+  const commitVectorPoints = async (points: Array<[number, number]>, closed: boolean, label: string) => {
+    if (points.length < 2) return;
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
     const maxX = Math.max(...xs);
     const maxY = Math.max(...ys);
 
-    const vertices = penPoints.map(([x, y]) => ({
+    const vertices = points.map(([x, y]) => ({
       x: x - minX,
       y: y - minY,
       stroke_cap: 'ROUND' as const,
@@ -323,12 +446,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       closed && vertices.length >= 3
         ? [{ loops: [vertices.map((_, i) => i)], winding_rule: 'NON_ZERO' as const }]
         : [];
-    const node = makeDefaultNode('VECTOR', 'Vector Path', minX, minY, Math.max(10, maxX - minX), Math.max(10, maxY - minY));
+    const node = makeDefaultNode(
+      'VECTOR',
+      label,
+      Math.round(minX),
+      Math.round(minY),
+      Math.max(10, Math.round(maxX - minX)),
+      Math.max(10, Math.round(maxY - minY)),
+    );
     node.vector_network = { vertices, segments, regions };
     if (!closed) node.fills = [];
     node.strokes = [
       {
-        paint: { type: 'SOLID', color: { r: 0.95, g: 0.93, b: 0.9, a: 1 }, visible: true },
+        paint: { type: 'SOLID', color: { r: 0.957, g: 0.957, b: 0.969, a: 1 }, visible: true },
         weight: 2.5,
         align: 'CENTER',
         cap: 'ROUND',
@@ -338,6 +468,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       },
     ];
     await onDispatch({ type: 'CREATE_NODE', node, parent_id: null });
+  };
+
+  const commitPenPath = async (closed: boolean) => {
+    await commitVectorPoints(penPoints, closed, 'Vector Path');
     setPenPoints([]);
     onToolComplete();
   };
@@ -366,6 +500,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button === 2) return;
     const [wx, wy] = screenToWorld(e.clientX, e.clientY);
 
     if (e.button === 1 || spacePressed || tool === 'hand') {
@@ -380,6 +515,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
+    if (tool === 'comment') {
+      setCommentDraft({ wx, wy, text: '' });
+      return;
+    }
+
     if (tool === 'pen') {
       if (penPoints.length >= 3) {
         const [fx, fy] = penPoints[0];
@@ -389,6 +529,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         }
       }
       setPenPoints((prev) => [...prev, [wx, wy]]);
+      return;
+    }
+
+    if (tool === 'pencil') {
+      dragRef.current = { kind: 'pencil', points: [[wx, wy]] };
+      setPencilPreview([[wx, wy]]);
+      e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -449,7 +596,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const handlePointerMove = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-    setCursorWorld({ x: Math.round(wx), y: Math.round(wy) });
+    const rounded = { x: Math.round(wx), y: Math.round(wy) };
+    setCursorWorld(rounded);
+    onCursorWorldChange(rounded);
 
     const d = dragRef.current;
     if (!d) return;
@@ -461,11 +610,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     } else if (d.kind === 'marquee') {
       d.curWx = wx;
       d.curWy = wy;
-      const rx = Math.min(d.startWx, wx);
-      const ry = Math.min(d.startWy, wy);
-      const rw = Math.abs(wx - d.startWx);
-      const rh = Math.abs(wy - d.startWy);
-      setMarqueeRect({ x: rx, y: ry, w: rw, h: rh });
+      setMarqueeRect({
+        x: Math.min(d.startWx, wx),
+        y: Math.min(d.startWy, wy),
+        w: Math.abs(wx - d.startWx),
+        h: Math.abs(wy - d.startWy),
+      });
+    } else if (d.kind === 'pencil') {
+      const last = d.points[d.points.length - 1];
+      if (Math.hypot(wx - last[0], wy - last[1]) >= 3 / viewport.zoom) {
+        d.points.push([wx, wy]);
+        setPencilPreview([...d.points]);
+      }
     } else if (d.kind === 'create') {
       d.curWx = wx;
       d.curWy = wy;
@@ -524,6 +680,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     setGuides([]);
     setMarqueeRect(null);
     setDraftBox(null);
+    setPencilPreview([]);
     if (!d) return;
 
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -539,17 +696,39 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const hits = await hitTestBox(rx, ry, rw, rh);
         onSelect(hits);
       }
+    } else if (d.kind === 'pencil') {
+      await commitVectorPoints(d.points, false, 'Freehand Stroke');
+      onToolComplete();
     } else if (d.kind === 'create') {
       const x = Math.min(d.startWx, d.curWx);
       const y = Math.min(d.startWy, d.curWy);
       const w = Math.abs(d.curWx - d.startWx);
       const h = Math.abs(d.curWy - d.startWy);
-      const defaultW = d.tool === 'slide' ? 960 : d.tool === 'sticky' ? 200 : d.tool === 'frame' ? 360 : 160;
-      const defaultH = d.tool === 'slide' ? 540 : d.tool === 'sticky' ? 160 : d.tool === 'frame' ? 280 : 100;
+      const defaultW =
+        d.tool === 'slide'
+          ? 960
+          : d.tool === 'section'
+            ? 560
+            : d.tool === 'sticky'
+              ? 200
+              : d.tool === 'frame'
+                ? 360
+                : 160;
+      const defaultH =
+        d.tool === 'slide'
+          ? 540
+          : d.tool === 'section'
+            ? 420
+            : d.tool === 'sticky'
+              ? 160
+              : d.tool === 'frame'
+                ? 280
+                : 100;
       const finalW = w < 10 ? defaultW : Math.round(w);
       const finalH = h < 10 ? defaultH : Math.round(h);
       const kindMap: Record<string, StudioNode['kind']> = {
         frame: 'FRAME',
+        section: 'SECTION',
         rectangle: 'RECTANGLE',
         ellipse: 'ELLIPSE',
         line: 'LINE',
@@ -562,7 +741,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         slide: 'SLIDE',
       };
       const kind = kindMap[d.tool] || 'RECTANGLE';
-      const node = makeDefaultNode(kind, `${kind.charAt(0)}${kind.slice(1).toLowerCase()}`, Math.round(x), Math.round(y), finalW, finalH);
+      const node = makeDefaultNode(
+        kind,
+        `${kind.charAt(0)}${kind.slice(1).toLowerCase()}`,
+        Math.round(x),
+        Math.round(y),
+        finalW,
+        finalH,
+      );
       await onDispatch({ type: 'CREATE_NODE', node, parent_id: null });
       onToolComplete();
     }
@@ -604,6 +790,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
   };
 
+  const handleContextMenu = async (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+    const hitId = await hitTest(wx, wy);
+    onContextMenuCanvas(e, hitId);
+  };
+
   const editingNode = editingTextId ? page.nodes[editingTextId] : null;
 
   return (
@@ -611,22 +804,76 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       <canvas
         ref={canvasRef}
         className="canvas-element"
-        style={{ cursor: spacePressed || tool === 'hand' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
+        style={{
+          cursor: spacePressed || tool === 'hand' ? 'grab' : tool === 'select' ? 'default' : 'crosshair',
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onWheel={handleWheel}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
       />
 
       {tool === 'pen' && (
-        <div className="pen-banner">
-          <span>Pen Tool: Click canvas to place vertices ({penPoints.length} pts). Click start point or press Enter to finish.</span>
+        <div className="canvas-banner">
+          <span>
+            Pen Tool: Click canvas to place vertices ({penPoints.length} pts). Click start point or press Enter to finish.
+          </span>
           {penPoints.length >= 2 && (
             <button type="button" className="icon-btn primary" onClick={() => void commitPenPath(false)}>
               Finish Path
             </button>
           )}
+        </div>
+      )}
+
+      {commentDraft && (
+        <div
+          className="popover-menu"
+          style={{
+            position: 'absolute',
+            left: Math.max(12, Math.min(size.width - 250, (commentDraft.wx - viewport.x) * viewport.zoom)),
+            top: Math.max(12, Math.min(size.height - 140, (commentDraft.wy - viewport.y) * viewport.zoom)),
+            width: 240,
+            padding: 10,
+          }}
+        >
+          <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 6 }}>New Comment</div>
+          <textarea
+            autoFocus
+            rows={3}
+            className="field-textarea"
+            placeholder="Write feedback..."
+            value={commentDraft.text}
+            onChange={(e) => setCommentDraft({ ...commentDraft, text: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && commentDraft.text.trim()) {
+                e.preventDefault();
+                onAddComment(commentDraft.wx, commentDraft.wy, commentDraft.text.trim());
+                setCommentDraft(null);
+                onToolComplete();
+              }
+            }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6 }}>
+            <button type="button" className="icon-btn" onClick={() => setCommentDraft(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="icon-btn primary"
+              onClick={() => {
+                if (commentDraft.text.trim()) {
+                  onAddComment(commentDraft.wx, commentDraft.wy, commentDraft.text.trim());
+                  setCommentDraft(null);
+                  onToolComplete();
+                }
+              }}
+            >
+              Post
+            </button>
+          </div>
         </div>
       )}
 
@@ -654,28 +901,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           }}
         />
       )}
-
-      <div className="canvas-hud-bottom">
-        <span>{Math.round(viewport.zoom * 100)}%</span>
-        <span>·</span>
-        <span>
-          X:{cursorWorld.x} Y:{cursorWorld.y}
-        </span>
-        {scene && (
-          <>
-            <span>·</span>
-            <span title="Rust viewport-culled draw calls">
-              Rendered {scene.stats.drawn_nodes}/{scene.stats.total_nodes}
-            </span>
-          </>
-        )}
-        {metrics && (
-          <>
-            <span>·</span>
-            <span title="Live process memory RSS">{metrics.rssMb} MB RSS</span>
-          </>
-        )}
-      </div>
     </div>
   );
 };
@@ -700,8 +925,16 @@ function getWorldY(page: Page, node: StudioNode): number {
   return y;
 }
 
-function makeDefaultNode(kind: StudioNode['kind'], name: string, x: number, y: number, w: number, h: number): StudioNode {
+function makeDefaultNode(
+  kind: StudioNode['kind'],
+  name: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): StudioNode {
   const isFrame = kind === 'FRAME' || kind === 'SLIDE';
+  const isSection = kind === 'SECTION';
   const isSticky = kind === 'STICKY_NOTE';
   const isText = kind === 'TEXT';
   const isLine = kind === 'LINE' || kind === 'ARROW' || kind === 'CONNECTOR';
@@ -727,19 +960,21 @@ function makeDefaultNode(kind: StudioNode['kind'], name: string, x: number, y: n
           {
             type: 'SOLID',
             color: isFrame
-              ? { r: 0.11, g: 0.095, b: 0.085, a: 1 }
-              : isSticky
-                ? { r: 0.95, g: 0.78, b: 0.42, a: 1 }
-                : isText
-                  ? { r: 0.95, g: 0.93, b: 0.9, a: 1 }
-                  : { r: 0.85, g: 0.61, b: 0.32, a: 1 },
+              ? { r: 0.161, g: 0.165, b: 0.208, a: 1 }
+              : isSection
+                ? { r: 0.161, g: 0.165, b: 0.208, a: 0.45 }
+                : isSticky
+                  ? { r: 0.96, g: 0.85, b: 0.48, a: 1 }
+                  : isText
+                    ? { r: 0.957, g: 0.957, b: 0.969, a: 1 }
+                    : { r: 0.463, g: 0.408, b: 0.949, a: 1 },
             visible: true,
           },
         ],
     strokes: isLine
       ? [
           {
-            paint: { type: 'SOLID', color: { r: 0.95, g: 0.93, b: 0.9, a: 1 }, visible: true },
+            paint: { type: 'SOLID', color: { r: 0.761, g: 0.765, b: 0.808, a: 1 }, visible: true },
             weight: 2,
             align: 'CENTER',
             cap: 'ROUND',
@@ -748,9 +983,21 @@ function makeDefaultNode(kind: StudioNode['kind'], name: string, x: number, y: n
             visible: true,
           },
         ]
-      : [],
+      : isSection
+        ? [
+            {
+              paint: { type: 'SOLID', color: { r: 0.333, g: 0.341, b: 0.4, a: 1 }, visible: true },
+              weight: 1.2,
+              align: 'INSIDE',
+              cap: 'BUTT',
+              join: 'MITER',
+              dash_pattern: [6, 4],
+              visible: true,
+            },
+          ]
+        : [],
     effects: [],
-    corner_radii: isSticky
+    corner_radii: isSticky || isSection
       ? { top_left: 12, top_right: 12, bottom_right: 12, bottom_left: 12 }
       : { top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0 },
     constraints: { horizontal: 'MIN', vertical: 'MIN' },
@@ -791,19 +1038,24 @@ function makeDefaultNode(kind: StudioNode['kind'], name: string, x: number, y: n
   };
 }
 
-function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
+function drawCommand(
+  ctx: CanvasRenderingContext2D,
+  cmd: RenderCommand,
+  imageCache: Map<string, HTMLImageElement>,
+): void {
   if (cmd.op === 'PUSH_CLIP') {
+    const savedTransform = ctx.getTransform();
     ctx.save();
     ctx.translate(cmd.x + cmd.width / 2, cmd.y + cmd.height / 2);
     ctx.rotate((cmd.rotation_deg * Math.PI) / 180);
     ctx.translate(-cmd.width / 2, -cmd.height / 2);
     traceRoundedRect(ctx, 0, 0, cmd.width, cmd.height, cmd.radii);
     ctx.clip();
-    ctx.restore();
+    ctx.setTransform(savedTransform);
     return;
   }
   if (cmd.op === 'POP_CLIP') {
-    // Clip is scoped per command block on Canvas 2D; handled symmetrically if nested
+    ctx.restore();
     return;
   }
 
@@ -815,7 +1067,7 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
     const [sx, sy] = cmd.geometry.start;
     const [ex, ey] = cmd.geometry.end;
     const stroke = cmd.strokes[0];
-    ctx.strokeStyle = stroke ? paintToCanvasStyle(ctx, stroke.paint, cmd.width, cmd.height) : '#D99B52';
+    ctx.strokeStyle = stroke ? paintToCanvasStyle(ctx, stroke.paint, cmd.width, cmd.height) : '#8B80FF';
     ctx.lineWidth = stroke?.weight ?? 2;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
@@ -855,7 +1107,7 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
       text_align: 'LEFT',
     };
     const fill = cmd.fills[0];
-    ctx.fillStyle = fill ? paintToCanvasStyle(ctx, fill, cmd.width, cmd.height) : '#F3EDE6';
+    ctx.fillStyle = fill ? paintToCanvasStyle(ctx, fill, cmd.width, cmd.height) : '#F4F4F7';
     ctx.font = `${ts.font_weight} ${ts.font_size}px "${ts.font_family}", sans-serif`;
     ctx.textBaseline = 'top';
     drawWrappedText(ctx, cmd.text, 0, 0, cmd.width, ts.line_height, ts.text_align);
@@ -863,10 +1115,9 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
     return;
   }
 
-  // Geometry path
   if (cmd.geometry.shape === 'LINE') {
     const stroke = cmd.strokes[0];
-    ctx.strokeStyle = stroke ? paintToCanvasStyle(ctx, stroke.paint, cmd.width, cmd.height) : '#F3EDE6';
+    ctx.strokeStyle = stroke ? paintToCanvasStyle(ctx, stroke.paint, cmd.width, cmd.height) : '#C2C3CE';
     ctx.lineWidth = stroke?.weight ?? 2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -894,6 +1145,8 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
     for (const s of cmd.strokes) {
       ctx.strokeStyle = paintToCanvasStyle(ctx, s.paint, cmd.width, cmd.height);
       ctx.lineWidth = s.weight;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       for (const pl of cmd.geometry.polylines) {
         if (pl.length < 2) continue;
@@ -921,8 +1174,21 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
   }
 
   for (const f of cmd.fills) {
-    ctx.fillStyle = paintToCanvasStyle(ctx, f, cmd.width, cmd.height);
-    ctx.fill();
+    if (f.kind === 'IMAGE') {
+      const img = imageCache.get(f.asset_id);
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(img, 0, 0, cmd.width, cmd.height);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#30313C';
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = paintToCanvasStyle(ctx, f, cmd.width, cmd.height);
+      ctx.fill();
+    }
   }
 
   ctx.shadowBlur = 0;
@@ -937,7 +1203,7 @@ function drawCommand(ctx: CanvasRenderingContext2D, cmd: RenderCommand): void {
   }
 
   if (cmd.node_kind === 'STICKY_NOTE' && cmd.text) {
-    ctx.fillStyle = '#231C07';
+    ctx.fillStyle = '#20212B';
     ctx.font = '500 13px Inter, sans-serif';
     ctx.textBaseline = 'top';
     drawWrappedText(ctx, cmd.text, 14, 14, Math.max(40, cmd.width - 28), 19, 'LEFT');
@@ -979,7 +1245,12 @@ function paintToCanvasStyle(
 ): string | CanvasGradient {
   if (paint.kind === 'SOLID') return paint.css;
   if (paint.kind === 'LINEAR_GRADIENT') {
-    const grad = ctx.createLinearGradient(paint.start[0] * w, paint.start[1] * h, paint.end[0] * w, paint.end[1] * h);
+    const grad = ctx.createLinearGradient(
+      paint.start[0] * w,
+      paint.start[1] * h,
+      paint.end[0] * w,
+      paint.end[1] * h,
+    );
     for (const [off, col] of paint.stops) grad.addColorStop(off, col);
     return grad;
   }
@@ -995,10 +1266,17 @@ function paintToCanvasStyle(
     for (const [off, col] of paint.stops) grad.addColorStop(off, col);
     return grad;
   }
-  return '#392A16';
+  return '#30313C';
 }
 
-function drawArrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, size: number): void {
+function drawArrowHead(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  size: number,
+): void {
   const angle = Math.atan2(y2 - y1, x2 - x1);
   ctx.beginPath();
   ctx.moveTo(x2, y2);

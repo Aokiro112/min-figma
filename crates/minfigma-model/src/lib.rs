@@ -31,9 +31,9 @@ fn default_true() -> bool {
 impl Default for Color {
     fn default() -> Self {
         Self {
-            r: 0.85,
-            g: 0.61,
-            b: 0.32,
+            r: 0.463,
+            g: 0.408,
+            b: 0.949,
             a: 1.0,
         }
     }
@@ -468,6 +468,7 @@ pub struct DevAnnotation {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum NodeKind {
     Frame,
+    Section,
     Group,
     Rectangle,
     Ellipse,
@@ -570,18 +571,23 @@ impl Node {
         let default_fill = match kind {
             NodeKind::Frame | NodeKind::Component | NodeKind::Slide => {
                 vec![Paint::Solid {
-                    color: Color::rgba(0.11, 0.095, 0.085, 1.0),
+                    color: Color::from_hex("#292A35").unwrap(),
                     variable_id: None,
                     visible: true,
                 }]
             }
+            NodeKind::Section => vec![Paint::Solid {
+                color: Color::rgba(0.161, 0.165, 0.208, 0.45),
+                variable_id: None,
+                visible: true,
+            }],
             NodeKind::StickyNote => vec![Paint::Solid {
-                color: Color::rgba(0.95, 0.78, 0.42, 1.0),
+                color: Color::from_hex("#F5D87A").unwrap(),
                 variable_id: None,
                 visible: true,
             }],
             NodeKind::Text => vec![Paint::Solid {
-                color: Color::rgba(0.95, 0.93, 0.90, 1.0),
+                color: Color::from_hex("#F4F4F7").unwrap(),
                 variable_id: None,
                 visible: true,
             }],
@@ -593,7 +599,7 @@ impl Node {
                 vec![]
             }
             _ => vec![Paint::Solid {
-                color: Color::rgba(0.85, 0.61, 0.32, 1.0),
+                color: Color::from_hex("#7668F2").unwrap(),
                 variable_id: None,
                 visible: true,
             }],
@@ -602,7 +608,7 @@ impl Node {
         let default_strokes = match kind {
             NodeKind::Line | NodeKind::Arrow | NodeKind::Connector => vec![Stroke {
                 paint: Paint::Solid {
-                    color: Color::rgba(0.95, 0.93, 0.90, 1.0),
+                    color: Color::from_hex("#C2C3CE").unwrap(),
                     variable_id: None,
                     visible: true,
                 },
@@ -613,9 +619,22 @@ impl Node {
                 dash_pattern: vec![],
                 visible: true,
             }],
+            NodeKind::Section => vec![Stroke {
+                paint: Paint::Solid {
+                    color: Color::from_hex("#555766").unwrap(),
+                    variable_id: None,
+                    visible: true,
+                },
+                weight: 1.2,
+                align: StrokeAlign::Inside,
+                cap: StrokeCap::Butt,
+                join: StrokeJoin::Miter,
+                dash_pattern: vec![6.0, 4.0],
+                visible: true,
+            }],
             NodeKind::ComponentSet => vec![Stroke {
                 paint: Paint::Solid {
-                    color: Color::rgba(0.65, 0.48, 0.79, 1.0),
+                    color: Color::from_hex("#8B80FF").unwrap(),
                     variable_id: None,
                     visible: true,
                 },
@@ -745,12 +764,34 @@ pub struct AssetEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommentMessage {
+    pub id: String,
+    pub author: String,
+    pub text: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommentThread {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub node_id: Option<NodeId>,
+    #[serde(default)]
+    pub resolved: bool,
+    pub messages: Vec<CommentMessage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub id: String,
     pub name: String,
     pub background: Color,
     pub nodes: BTreeMap<NodeId, Node>,
     pub root_ids: Vec<NodeId>,
+    #[serde(default)]
+    pub comments: Vec<CommentThread>,
 }
 
 impl Page {
@@ -758,9 +799,10 @@ impl Page {
         Self {
             id: id.into(),
             name: name.into(),
-            background: Color::rgba(0.067, 0.059, 0.051, 1.0),
+            background: Color::from_hex("#171923").unwrap(),
             nodes: BTreeMap::new(),
             root_ids: vec![],
+            comments: vec![],
         }
     }
 
@@ -861,31 +903,31 @@ fn default_collections() -> Vec<VariableCollection> {
     let mut surface_vals = BTreeMap::new();
     surface_vals.insert(
         "mode_dark".to_string(),
-        VariableValue::Color(Color::from_hex("#161310").unwrap()),
+        VariableValue::Color(Color::from_hex("#292A35").unwrap()),
     );
     surface_vals.insert(
         "mode_light".to_string(),
-        VariableValue::Color(Color::from_hex("#F6F3EE").unwrap()),
+        VariableValue::Color(Color::from_hex("#FFFFFF").unwrap()),
     );
 
     let mut accent_vals = BTreeMap::new();
     accent_vals.insert(
         "mode_dark".to_string(),
-        VariableValue::Color(Color::from_hex("#D99B52").unwrap()),
+        VariableValue::Color(Color::from_hex("#7668F2").unwrap()),
     );
     accent_vals.insert(
         "mode_light".to_string(),
-        VariableValue::Color(Color::from_hex("#362023").unwrap()),
+        VariableValue::Color(Color::from_hex("#6658E8").unwrap()),
     );
 
     let mut ink_vals = BTreeMap::new();
     ink_vals.insert(
         "mode_dark".to_string(),
-        VariableValue::Color(Color::from_hex("#F3EDE6").unwrap()),
+        VariableValue::Color(Color::from_hex("#F4F4F7").unwrap()),
     );
     ink_vals.insert(
         "mode_light".to_string(),
-        VariableValue::Color(Color::from_hex("#231C07").unwrap()),
+        VariableValue::Color(Color::from_hex("#20212B").unwrap()),
     );
 
     vec![VariableCollection {
@@ -894,11 +936,11 @@ fn default_collections() -> Vec<VariableCollection> {
         modes: vec![
             VariableMode {
                 id: "mode_dark".to_string(),
-                name: "Dark Obsidian".to_string(),
+                name: "Dark Graphite".to_string(),
             },
             VariableMode {
                 id: "mode_light".to_string(),
-                name: "Warm Parchment".to_string(),
+                name: "Light Studio".to_string(),
             },
         ],
         active_mode_id: "mode_dark".to_string(),
@@ -925,22 +967,22 @@ fn default_collections() -> Vec<VariableCollection> {
 fn default_styles() -> Vec<SharedStyle> {
     vec![
         SharedStyle {
-            id: "style_coffee".to_string(),
-            name: "Coffee Bean / Primary".to_string(),
+            id: "style_violet".to_string(),
+            name: "Accent / Violet".to_string(),
             kind: SharedStyleKind::Color {
                 paint: Paint::Solid {
-                    color: Color::from_hex("#362023").unwrap(),
+                    color: Color::from_hex("#7668F2").unwrap(),
                     variable_id: None,
                     visible: true,
                 },
             },
         },
         SharedStyle {
-            id: "style_amber".to_string(),
-            name: "Burnished Amber".to_string(),
+            id: "style_graphite".to_string(),
+            name: "Surface / Graphite".to_string(),
             kind: SharedStyleKind::Color {
                 paint: Paint::Solid {
-                    color: Color::from_hex("#D99B52").unwrap(),
+                    color: Color::from_hex("#292A35").unwrap(),
                     variable_id: None,
                     visible: true,
                 },
@@ -1070,9 +1112,9 @@ mod tests {
     fn variable_mode_resolution_switches_theme() {
         let mut doc = Document::new("Themed");
         let dark = doc.resolve_color_variable("var_accent").unwrap();
-        assert_eq!(dark.to_hex(), "#D99B52");
+        assert_eq!(dark.to_hex(), "#7668F2");
         doc.collections[0].active_mode_id = "mode_light".to_string();
         let light = doc.resolve_color_variable("var_accent").unwrap();
-        assert_eq!(light.to_hex(), "#362023");
+        assert_eq!(light.to_hex(), "#6658E8");
     }
 }
