@@ -541,7 +541,7 @@ fn default_proto_orientation() -> String {
 }
 
 fn default_proto_bg() -> Color {
-    Color::rgba(0.09, 0.098, 0.137, 1.0)
+    Color::rgba(0.118, 0.118, 0.118, 1.0)
 }
 
 impl Default for PrototypeSettings {
@@ -942,7 +942,7 @@ impl Page {
         Self {
             id: id.into(),
             name: name.into(),
-            background: Color::from_hex("#171923").unwrap(),
+            background: Color::from_hex("#1E1E1E").unwrap(),
             nodes: BTreeMap::new(),
             root_ids: vec![],
             comments: vec![],

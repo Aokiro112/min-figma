@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Blocks,
-  ChevronDown,
   Component,
   FileText,
   HelpCircle,
@@ -68,14 +67,50 @@ export const NavRail: React.FC<NavRailProps> = ({
     return () => window.removeEventListener('pointerdown', close);
   }, [menuOpen]);
 
-  const items: Array<{ id: NavRailTab; label: string; title: string; icon: React.ReactNode }> = [
-    { id: 'layers', label: 'File', title: 'File, Pages & Layers (Alt+1)', icon: <FileText size={16} /> },
-    { id: 'search', label: 'Find', title: 'Search Document (Ctrl+F)', icon: <Search size={16} /> },
-    { id: 'assets', label: 'Assets', title: 'Assets & Components (Alt+2)', icon: <Component size={16} /> },
-    { id: 'plugins', label: 'Tools', title: 'Plugins & MCP (Alt+3)', icon: <Blocks size={16} /> },
-    { id: 'variables', label: 'Vars', title: 'Variables & Modes', icon: <Sliders size={16} /> },
-    { id: 'comments', label: 'Notes', title: 'Comments', icon: <MessageSquare size={16} /> },
+  const primaryItems: Array<{ id: NavRailTab; label: string; title: string; icon: React.ReactNode }> = [
+    { id: 'layers', label: 'File', title: 'File, Pages & Layers (Alt+1)', icon: <FileText size={16} strokeWidth={1.75} /> },
+    { id: 'assets', label: 'Assets', title: 'Assets & Components (Alt+2)', icon: <Component size={16} strokeWidth={1.75} /> },
+    { id: 'plugins', label: 'Tools', title: 'Plugins & MCP (Alt+3)', icon: <Blocks size={16} strokeWidth={1.75} /> },
   ];
+
+  const secondaryItems: Array<{ id: NavRailTab; label: string; title: string; icon: React.ReactNode }> = [
+    { id: 'variables', label: 'Vars', title: 'Variables & Modes', icon: <Sliders size={16} strokeWidth={1.75} /> },
+    { id: 'search', label: 'Find', title: 'Search Document (Ctrl+F)', icon: <Search size={16} strokeWidth={1.75} /> },
+    { id: 'comments', label: 'Notes', title: 'Comments', icon: <MessageSquare size={16} strokeWidth={1.75} /> },
+  ];
+
+  const renderRailBtn = (item: { id: NavRailTab; label: string; title: string; icon: React.ReactNode }) => {
+    const isActive = sidebarOpen && activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`rail-btn${isActive ? ' active' : ''}`}
+        title={item.title}
+        aria-label={item.title}
+        aria-pressed={isActive}
+        onClick={() => onSelectTab(item.id)}
+      >
+        <span className="rail-icon-box">
+          {item.icon}
+        </span>
+        {showLabels && <span className="rail-label">{item.label}</span>}
+        {item.id === 'comments' && commentCount > 0 && (
+          <span
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 8,
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: 'var(--accent)',
+            }}
+          />
+        )}
+      </button>
+    );
+  };
 
   return (
     <nav className="nav-rail" aria-label="Workspace Navigation">
@@ -83,7 +118,7 @@ export const NavRail: React.FC<NavRailProps> = ({
         <button
           type="button"
           className={`nav-menu-trigger${menuOpen ? ' open' : ''}`}
-          title="MIN-FIGMA Main Menu"
+          title="Main Menu"
           aria-label="MIN-FIGMA Main Menu"
           onClick={(e) => {
             e.stopPropagation();
@@ -91,27 +126,14 @@ export const NavRail: React.FC<NavRailProps> = ({
           }}
         >
           <BrandMark size={18} />
-          <ChevronDown size={11} />
         </button>
 
         {menuOpen && (
           <div
             className="popover-menu"
-            style={{ top: 48, left: 10 }}
+            style={{ top: 44, left: 8 }}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuOpen(false);
-                onOpenQuickActions();
-              }}
-            >
-              <span>Quick Actions...</span>
-              <span className="menu-shortcut">Ctrl+K</span>
-            </button>
-            <div className="menu-sep" />
             <button
               type="button"
               className="menu-item"
@@ -120,17 +142,19 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onOpenFileBrowser('files');
               }}
             >
-              <span>File Browser &amp; Templates...</span>
+              <span>Back to files</span>
             </button>
+            <div className="menu-sep" />
             <button
               type="button"
               className="menu-item"
               onClick={() => {
                 setMenuOpen(false);
-                onOpenFileBrowser('history');
+                onOpenQuickActions();
               }}
             >
-              <span>Version History...</span>
+              <span>Actions...</span>
+              <span className="menu-shortcut">Ctrl+K</span>
             </button>
             <div className="menu-sep" />
             <button
@@ -141,7 +165,7 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onNewBlank();
               }}
             >
-              <span>New Blank File</span>
+              <span>New design file</span>
               <span className="menu-shortcut">Ctrl+N</span>
             </button>
             <button
@@ -152,7 +176,7 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onNewStarter();
               }}
             >
-              <span>New Starter Showcase</span>
+              <span>New starter showcase</span>
             </button>
             <button
               type="button"
@@ -162,8 +186,18 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onOpenFile();
               }}
             >
-              <span>Open .minfigma...</span>
+              <span>Open local .minfigma...</span>
               <span className="menu-shortcut">Ctrl+O</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenFileBrowser('history');
+              }}
+            >
+              <span>Show version history</span>
             </button>
             <div className="menu-sep" />
             <button
@@ -185,7 +219,7 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onSave(true);
               }}
             >
-              <span>Save As...</span>
+              <span>Save local copy...</span>
               <span className="menu-shortcut">Ctrl+Shift+S</span>
             </button>
             <div className="menu-sep" />
@@ -217,19 +251,9 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onExportTokens();
               }}
             >
-              <span>Export Tokens JSON...</span>
+              <span>Export tokens JSON...</span>
             </button>
             <div className="menu-sep" />
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuOpen(false);
-                onToggleTheme();
-              }}
-            >
-              <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Theme</span>
-            </button>
             <button
               type="button"
               className="menu-item"
@@ -238,7 +262,7 @@ export const NavRail: React.FC<NavRailProps> = ({
                 onToggleRulers();
               }}
             >
-              <span>Toggle Rulers</span>
+              <span>Rulers</span>
               <span className="menu-shortcut">Shift+R</span>
             </button>
             <button
@@ -252,70 +276,55 @@ export const NavRail: React.FC<NavRailProps> = ({
               <span>Minimize UI</span>
               <span className="menu-shortcut">Ctrl+\</span>
             </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onToggleTheme();
+              }}
+            >
+              <span>Preferences: {theme === 'dark' ? 'Use light mode' : 'Use dark mode'}</span>
+            </button>
           </div>
         )}
 
         <div className="rail-divider" />
-
-        {items.map((item) => {
-          const isActive = sidebarOpen && activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`rail-btn${isActive ? ' active' : ''}`}
-              title={item.title}
-              aria-label={item.title}
-              aria-pressed={isActive}
-              onClick={() => onSelectTab(item.id)}
-            >
-              {item.icon}
-              {showLabels && <span className="rail-label">{item.label}</span>}
-              {item.id === 'comments' && commentCount > 0 && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 5,
-                    right: 7,
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: 'var(--accent)',
-                  }}
-                />
-              )}
-            </button>
-          );
-        })}
+        {primaryItems.map(renderRailBtn)}
+        <div className="rail-divider" />
+        {secondaryItems.map(renderRailBtn)}
       </div>
 
       <div className="nav-rail-group">
         <span
-          className="rail-btn"
-          style={{ minHeight: 24, cursor: 'default' }}
+          style={{
+            width: 24,
+            height: 18,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
           title={dirty ? 'Unsaved local changes' : 'All changes saved locally'}
         >
           <span className={`status-dot${dirty ? ' unsaved' : ''}`} />
         </span>
         <button
           type="button"
-          className="rail-btn"
-          style={{ minHeight: 32 }}
-          title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
+          className="rail-utility-btn"
+          title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
           aria-label="Toggle Theme"
           onClick={onToggleTheme}
         >
-          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          {theme === 'dark' ? <Sun size={15} strokeWidth={1.75} /> : <Moon size={15} strokeWidth={1.75} />}
         </button>
         <button
           type="button"
-          className="rail-btn"
-          style={{ minHeight: 32 }}
-          title="Keyboard Shortcuts (?)"
+          className="rail-utility-btn"
+          title="Help & Keyboard Shortcuts (?)"
           aria-label="Keyboard Shortcuts"
           onClick={onOpenShortcuts}
         >
-          <HelpCircle size={15} />
+          <HelpCircle size={15} strokeWidth={1.75} />
         </button>
       </div>
     </nav>

@@ -11,6 +11,7 @@ interface ContextMenuProps {
   menu: ContextMenuState;
   nodes: Record<string, StudioNode>;
   hasClipboard: boolean;
+  showRulers?: boolean;
   onClose: () => void;
   onCopy: () => void;
   onPaste: () => void;
@@ -22,14 +23,20 @@ interface ContextMenuProps {
   onRename: (nodeId: string) => void;
   onToggleLock: (nodeId: string, locked: boolean) => void;
   onToggleVisible: (nodeId: string, visible: boolean) => void;
-  onReorder: (nodeId: string, direction: 'BRING_FORWARD' | 'SEND_BACKWARD' | 'BRING_TO_FRONT' | 'SEND_TO_BACK') => void;
+  onReorder: (
+    nodeId: string,
+    direction: 'BRING_FORWARD' | 'SEND_BACKWARD' | 'BRING_TO_FRONT' | 'SEND_TO_BACK',
+  ) => void;
   onCreateComponent: (nodeId: string) => void;
+  onFitCanvas?: () => void;
+  onToggleRulers?: () => void;
 }
 
 export const ContextMenu: React.FC<ContextMenuProps> = ({
   menu,
   nodes,
   hasClipboard,
+  showRulers,
   onClose,
   onCopy,
   onPaste,
@@ -43,6 +50,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onToggleVisible,
   onReorder,
   onCreateComponent,
+  onFitCanvas,
+  onToggleRulers,
 }) => {
   const single = menu.targetIds.length === 1 ? nodes[menu.targetIds[0]] : null;
   const hasSelection = menu.targetIds.length > 0;
@@ -52,12 +61,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       className="popover-menu"
       role="menu"
       style={{
-        left: Math.min(menu.x, window.innerWidth - 220),
-        top: Math.min(menu.y, window.innerHeight - 360),
+        left: Math.min(menu.x, window.innerWidth - 224),
+        top: Math.min(menu.y, window.innerHeight - (hasSelection ? 410 : 180)),
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {hasSelection && (
+      {hasSelection ? (
         <>
           <button
             type="button"
@@ -73,6 +82,18 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           <button
             type="button"
             className="menu-item"
+            disabled={!hasClipboard}
+            onClick={() => {
+              onPaste();
+              onClose();
+            }}
+          >
+            <span>Paste here</span>
+            <span className="menu-shortcut">Ctrl+V</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item"
             onClick={() => {
               onDuplicate();
               onClose();
@@ -81,25 +102,57 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span>Duplicate</span>
             <span className="menu-shortcut">Ctrl+D</span>
           </button>
-        </>
-      )}
 
-      <button
-        type="button"
-        className="menu-item"
-        disabled={!hasClipboard}
-        onClick={() => {
-          onPaste();
-          onClose();
-        }}
-      >
-        <span>Paste</span>
-        <span className="menu-shortcut">Ctrl+V</span>
-      </button>
-
-      {hasSelection && (
-        <>
           <div className="menu-sep" />
+
+          {single && (
+            <>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onReorder(single.id, 'BRING_TO_FRONT');
+                  onClose();
+                }}
+              >
+                <span>Bring to front</span>
+                <span className="menu-shortcut">]</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onReorder(single.id, 'BRING_FORWARD');
+                  onClose();
+                }}
+              >
+                <span>Bring forward</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onReorder(single.id, 'SEND_BACKWARD');
+                  onClose();
+                }}
+              >
+                <span>Send backward</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onReorder(single.id, 'SEND_TO_BACK');
+                  onClose();
+                }}
+              >
+                <span>Send to back</span>
+                <span className="menu-shortcut">[</span>
+              </button>
+              <div className="menu-sep" />
+            </>
+          )}
+
           {menu.targetIds.length >= 2 && (
             <button
               type="button"
@@ -109,7 +162,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 onClose();
               }}
             >
-              <span>Group Selection</span>
+              <span>Group selection</span>
               <span className="menu-shortcut">Ctrl+G</span>
             </button>
           )}
@@ -134,11 +187,25 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               onClose();
             }}
           >
-            <span>Add Auto Layout</span>
+            <span>Add auto layout</span>
             <span className="menu-shortcut">Shift+A</span>
           </button>
+
           {single && (
             <>
+              {single.kind !== 'COMPONENT' && single.kind !== 'INSTANCE' && (
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    onCreateComponent(single.id);
+                    onClose();
+                  }}
+                >
+                  <span>Create component</span>
+                </button>
+              )}
+              <div className="menu-sep" />
               <button
                 type="button"
                 className="menu-item"
@@ -154,33 +221,11 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 type="button"
                 className="menu-item"
                 onClick={() => {
-                  onReorder(single.id, 'BRING_FORWARD');
-                  onClose();
-                }}
-              >
-                <span>Bring Forward</span>
-                <span className="menu-shortcut">]</span>
-              </button>
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  onReorder(single.id, 'SEND_BACKWARD');
-                  onClose();
-                }}
-              >
-                <span>Send Backward</span>
-                <span className="menu-shortcut">[</span>
-              </button>
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
                   onToggleLock(single.id, !single.locked);
                   onClose();
                 }}
               >
-                <span>{single.locked ? 'Unlock' : 'Lock'}</span>
+                <span>{single.locked ? 'Unlock' : 'Lock/Unlock'}</span>
               </button>
               <button
                 type="button"
@@ -190,22 +235,11 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   onClose();
                 }}
               >
-                <span>{single.visible ? 'Hide' : 'Show'}</span>
+                <span>{single.visible ? 'Show/Hide' : 'Show'}</span>
               </button>
-              {single.kind !== 'COMPONENT' && single.kind !== 'INSTANCE' && (
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    onCreateComponent(single.id);
-                    onClose();
-                  }}
-                >
-                  <span>Create Component</span>
-                </button>
-              )}
             </>
           )}
+
           <div className="menu-sep" />
           <button
             type="button"
@@ -218,6 +252,48 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span>Delete</span>
             <span className="menu-shortcut">Del</span>
           </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="menu-item"
+            disabled={!hasClipboard}
+            onClick={() => {
+              onPaste();
+              onClose();
+            }}
+          >
+            <span>Paste here</span>
+            <span className="menu-shortcut">Ctrl+V</span>
+          </button>
+          <div className="menu-sep" />
+          {onFitCanvas && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                onFitCanvas();
+                onClose();
+              }}
+            >
+              <span>Zoom to fit</span>
+              <span className="menu-shortcut">Shift+1</span>
+            </button>
+          )}
+          {onToggleRulers && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                onToggleRulers();
+                onClose();
+              }}
+            >
+              <span>{showRulers ? 'Hide rulers' : 'Show rulers'}</span>
+              <span className="menu-shortcut">Shift+R</span>
+            </button>
+          )}
         </>
       )}
     </div>

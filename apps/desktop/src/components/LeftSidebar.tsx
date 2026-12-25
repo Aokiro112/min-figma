@@ -5,10 +5,12 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  Code2,
   Component,
   Crop,
   Eye,
   EyeOff,
+  FileText,
   FolderKanban,
   Frame,
   Image as ImageIcon,
@@ -24,12 +26,14 @@ import {
   Redo2,
   Search,
   Sliders,
+  SlidersHorizontal,
   Square,
   StickyNote,
   Trash2,
   Type,
   Undo2,
   Unlock,
+  X,
 } from 'lucide-react';
 import {
   colorToHex,
@@ -37,12 +41,14 @@ import {
   NavRailTab,
   Page,
   StudioDocument,
+  StudioMode,
   StudioNode,
 } from '../types/studio';
 import { ColorField, IconButton, PanelSection } from './ui/Controls';
 
 interface LeftSidebarProps {
   activeTab: NavRailTab;
+  mode?: StudioMode;
   document: StudioDocument;
   page: Page;
   filePath: string | null;
@@ -110,10 +116,10 @@ minfigma.log("Default-named layers: " + unnamed.length);
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTab,
+  mode = 'design',
   document,
   page,
   filePath,
-  stats,
   dirty,
   canUndo,
   canRedo,
@@ -159,8 +165,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [fileMenuOpen, setFileMenuOpen] = React.useState(false);
   const [pagesExpanded, setPagesExpanded] = React.useState(true);
   const [layersExpanded, setLayersExpanded] = React.useState(true);
+  const [layerFilterOpen, setLayerFilterOpen] = React.useState(false);
   const [collapsedIds, setCollapsedIds] = React.useState<Record<string, boolean>>({});
   const [layerFilter, setLayerFilter] = React.useState('');
+  const [assetQuery, setAssetQuery] = React.useState('');
+  const [assetsExpanded, setAssetsExpanded] = React.useState(true);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [replaceQuery, setReplaceQuery] = React.useState('');
   const [renameDraft, setRenameDraft] = React.useState('');
@@ -211,9 +220,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     return out;
   }, [page, collapsedIds, layerFilter]);
 
-  const components = React.useMemo(
-    () => Object.values(page.nodes).filter((n) => n.kind === 'COMPONENT'),
-    [page],
+  const components = React.useMemo(() => {
+    const list = Object.values(page.nodes).filter((n) => n.kind === 'COMPONENT');
+    const q = assetQuery.trim().toLowerCase();
+    return q ? list.filter((c) => c.name.toLowerCase().includes(q)) : list;
+  }, [page, assetQuery]);
+
+  const readyForDevNodes = React.useMemo(
+    () => Object.values(page.nodes).filter((n) => n.dev?.ready_for_dev),
+    [page.nodes],
   );
 
   const searchResults = React.useMemo(() => {
@@ -289,31 +304,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const kindIcon = (kind: StudioNode['kind']) => {
     switch (kind) {
       case 'FRAME':
-        return <Frame size={12} />;
+        return <Frame size={12} strokeWidth={1.75} />;
       case 'SECTION':
-        return <LayoutGrid size={12} />;
+        return <LayoutGrid size={12} strokeWidth={1.75} />;
       case 'SLICE':
-        return <Crop size={12} />;
+        return <Crop size={12} strokeWidth={1.75} />;
       case 'COMPONENT':
       case 'COMPONENT_SET':
       case 'INSTANCE':
-        return <Component size={12} />;
+        return <Component size={12} strokeWidth={1.75} />;
       case 'ELLIPSE':
-        return <Circle size={12} />;
+        return <Circle size={12} strokeWidth={1.75} />;
       case 'TEXT':
-        return <Type size={12} />;
+        return <Type size={12} strokeWidth={1.75} />;
       case 'IMAGE':
-        return <ImageIcon size={12} />;
+        return <ImageIcon size={12} strokeWidth={1.75} />;
       case 'VECTOR':
-        return <PenTool size={12} />;
+        return <PenTool size={12} strokeWidth={1.75} />;
       case 'STICKY_NOTE':
-        return <StickyNote size={12} />;
+        return <StickyNote size={12} strokeWidth={1.75} />;
       case 'SLIDE':
-        return <Presentation size={12} />;
+        return <Presentation size={12} strokeWidth={1.75} />;
       case 'GROUP':
-        return <Box size={12} />;
+        return <Box size={12} strokeWidth={1.75} />;
       default:
-        return <Square size={12} />;
+        return <Square size={12} strokeWidth={1.75} />;
     }
   };
 
@@ -327,144 +342,136 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     comments: 'Comments',
   };
 
-  const objectCount = stats?.total_nodes ?? Object.keys(page.nodes).length;
-  const byteStr = stats
-    ? stats.estimated_bytes < 1024
-      ? `${stats.estimated_bytes} B`
-      : `${(stats.estimated_bytes / 1024).toFixed(1)} KB`
-    : '';
   const saveStatusText = dirty
     ? filePath
       ? 'Unsaved changes'
       : 'Unsaved draft'
     : filePath
       ? 'Saved locally'
-      : 'Draft (unsaved)';
-  const saveDotClass = dirty ? ' unsaved' : filePath ? '' : ' draft';
+      : 'Drafts';
 
   return (
     <aside className="sidebar" aria-label={titleByTab[activeTab]}>
       {/* UI3 File Header inside Left Sidebar */}
       <div className="sidebar-file-header">
         <div className="sidebar-file-row">
-          <input
-            className="doc-title-input"
-            aria-label="Document Name"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            onBlur={() => {
-              if (nameDraft.trim() && nameDraft !== document.name) onRenameDoc(nameDraft.trim());
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            }}
-          />
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2 }}>
-            <IconButton
-              title="File Options"
-              onClick={(e) => {
-                e.stopPropagation();
-                setFileMenuOpen((v) => !v);
+          <div className="doc-title-wrap">
+            <input
+              className="doc-title-input"
+              aria-label="Document Name"
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => {
+                if (nameDraft.trim() && nameDraft !== document.name) onRenameDoc(nameDraft.trim());
               }}
-            >
-              <ChevronDown size={13} />
-            </IconButton>
-            {fileMenuOpen && (
-              <div
-                className="popover-menu"
-                style={{ top: 32, left: -120 }}
-                onPointerDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+            />
+            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <IconButton
+                title="File Options"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFileMenuOpen((v) => !v);
+                }}
               >
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onSave(false);
-                  }}
+                <ChevronDown size={12} />
+              </IconButton>
+              {fileMenuOpen && (
+                <div
+                  className="popover-menu"
+                  style={{ top: 28, left: -80 }}
+                  onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <span>Save .minfigma</span>
-                  <span className="menu-shortcut">Ctrl+S</span>
-                </button>
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onSave(true);
-                  }}
-                >
-                  <span>Save As...</span>
-                  <span className="menu-shortcut">Ctrl+Shift+S</span>
-                </button>
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onOpenFileBrowser('files');
-                  }}
-                >
-                  <span>File Browser &amp; Templates...</span>
-                </button>
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onOpenFileBrowser('history');
-                  }}
-                >
-                  <span>Version History...</span>
-                </button>
-                <div className="menu-sep" />
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onExportSvg();
-                  }}
-                >
-                  <span>Export Page SVG...</span>
-                </button>
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onExportPng();
-                  }}
-                >
-                  <span>Export Viewport PNG...</span>
-                </button>
-                <button
-                  type="button"
-                  className="menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onExportTokens();
-                  }}
-                >
-                  <span>Export Design Tokens...</span>
-                </button>
-              </div>
-            )}
-            <IconButton title="Minimize UI (Ctrl+\)" onClick={onMinimizeUi}>
-              <PanelLeftClose size={14} />
-            </IconButton>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onSave(false);
+                    }}
+                  >
+                    <span>Save .minfigma</span>
+                    <span className="menu-shortcut">Ctrl+S</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onSave(true);
+                    }}
+                  >
+                    <span>Save local copy...</span>
+                    <span className="menu-shortcut">Ctrl+Shift+S</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onOpenFileBrowser('files');
+                    }}
+                  >
+                    <span>File browser &amp; templates...</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onOpenFileBrowser('history');
+                    }}
+                  >
+                    <span>Show version history</span>
+                  </button>
+                  <div className="menu-sep" />
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onExportSvg();
+                    }}
+                  >
+                    <span>Export page SVG...</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onExportPng();
+                    }}
+                  >
+                    <span>Export viewport PNG...</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      onExportTokens();
+                    }}
+                  >
+                    <span>Export design tokens...</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+          <IconButton title="Minimize UI (Ctrl+\)" onClick={onMinimizeUi}>
+            <PanelLeftClose size={14} strokeWidth={1.75} />
+          </IconButton>
         </div>
 
         <div className="sidebar-meta-row">
           <span
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            title={`${filePath || 'Not saved to disk yet'} · ${objectCount} objects across ${document.pages.length} page(s)${byteStr ? ` (${byteStr})` : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}
+            title={filePath || 'Local document'}
           >
-            <span className={`status-dot${saveDotClass}`} />
-            <span>
-              {saveStatusText} · {objectCount} obj{byteStr ? ` · ${byteStr}` : ''}
-            </span>
+            <span>{saveStatusText}</span>
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <button
@@ -476,7 +483,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               aria-label="Undo (Ctrl+Z)"
               onClick={onUndo}
             >
-              <Undo2 size={12} />
+              <Undo2 size={11} />
             </button>
             <button
               type="button"
@@ -487,53 +494,109 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               aria-label="Redo (Ctrl+Shift+Z)"
               onClick={onRedo}
             >
-              <Redo2 size={12} />
+              <Redo2 size={11} />
             </button>
           </span>
         </div>
+
+        {mode === 'dev' && (
+          <div
+            style={{
+              marginTop: 6,
+              padding: '5px 8px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--surface-2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 11,
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 18,
+                  height: 18,
+                  borderRadius: 4,
+                  background: 'var(--dev-accent)',
+                  color: '#fff',
+                }}
+              >
+                <Code2 size={11} />
+              </span>
+              <span>Ready for dev</span>
+            </span>
+            <span className="statusbar-mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+              {readyForDevNodes.length}
+            </span>
+          </div>
+        )}
       </div>
 
       {(activeTab === 'layers' || activeTab === 'files') && (
         <div className="panel-scroll">
           {/* Pages Section */}
-          <div className="panel-section" style={{ paddingBottom: pagesExpanded ? 10 : 6 }}>
-            <div className="panel-header" style={{ marginBottom: pagesExpanded ? 6 : 0 }}>
+          <div className="panel-section" style={{ padding: pagesExpanded ? '8px 0 10px' : '8px 0 6px' }}>
+            <div
+              className="panel-header"
+              style={{ marginBottom: pagesExpanded ? 4 : 0, padding: '0 10px 0 8px' }}
+            >
               <button
                 type="button"
                 className="icon-btn"
                 style={{ padding: '0 4px', height: 22, color: 'var(--text-primary)', fontWeight: 600 }}
                 onClick={() => setPagesExpanded((v) => !v)}
               >
-                {pagesExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                {pagesExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                 <span>Pages</span>
               </button>
               <IconButton title="Add Page" onClick={onAddPage}>
-                <Plus size={12} />
+                <Plus size={13} />
               </IconButton>
             </div>
             {pagesExpanded && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {document.pages.map((p) => (
-                  <div
-                    key={p.id}
-                    className={`page-row${p.id === document.active_page_id ? ' active' : ''}`}
-                    onClick={() => onSelectPage(p.id)}
-                    onDoubleClick={() => {
-                      const next = window.prompt('Rename page', p.name);
-                      if (next && next.trim()) onRenamePage(p.id, next.trim());
-                    }}
-                  >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {p.name}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <span className="statusbar-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        {Object.keys(p.nodes).length}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                {document.pages.map((p) => {
+                  const isActive = p.id === document.active_page_id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`page-row${isActive ? ' active' : ''}`}
+                      onClick={() => onSelectPage(p.id)}
+                      onDoubleClick={() => {
+                        const next = window.prompt('Rename page', p.name);
+                        if (next && next.trim()) onRenamePage(p.id, next.trim());
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <FileText
+                          size={12}
+                          style={{
+                            color: isActive ? 'var(--accent)' : 'var(--text-muted)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {p.name}
+                        </span>
                       </span>
                       {document.pages.length > 1 && (
                         <button
                           type="button"
-                          className="icon-btn"
+                          className="icon-btn page-delete-btn"
                           style={{ height: 18, minWidth: 18, padding: 0 }}
                           title="Delete Page"
                           onClick={(e) => {
@@ -545,42 +608,75 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         </button>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
           {/* Layers Section */}
-          <div style={{ padding: '8px 10px 4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div
+            style={{
+              padding: '8px 10px 4px 8px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
             <button
               type="button"
               className="icon-btn"
               style={{ padding: '0 4px', height: 22, color: 'var(--text-primary)', fontWeight: 600 }}
               onClick={() => setLayersExpanded((v) => !v)}
             >
-              {layersExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              {layersExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
               <span>Layers</span>
             </button>
-            <IconButton title="Collapse All Layers" onClick={collapseAllLayers}>
-              <Minimize2 size={12} />
-            </IconButton>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <IconButton
+                active={layerFilterOpen}
+                title="Filter Layers"
+                onClick={() => {
+                  setLayerFilterOpen((v) => {
+                    if (v) setLayerFilter('');
+                    return !v;
+                  });
+                }}
+              >
+                <Search size={12} />
+              </IconButton>
+              <IconButton title="Collapse All Layers" onClick={collapseAllLayers}>
+                <Minimize2 size={12} />
+              </IconButton>
+            </div>
           </div>
 
           {layersExpanded && (
             <>
-              <div style={{ padding: '2px 10px 6px' }}>
-                <label className="field-box">
-                  <Search size={12} style={{ color: 'var(--text-muted)' }} />
-                  <input
-                    className="field-input"
-                    style={{ fontFamily: 'var(--font-ui)' }}
-                    placeholder="Filter layers..."
-                    value={layerFilter}
-                    onChange={(e) => setLayerFilter(e.target.value)}
-                  />
-                </label>
-              </div>
+              {layerFilterOpen && (
+                <div style={{ padding: '2px 10px 6px' }}>
+                  <label className="field-box">
+                    <Search size={12} style={{ color: 'var(--text-muted)' }} />
+                    <input
+                      autoFocus
+                      className="field-input"
+                      placeholder="Filter layers..."
+                      value={layerFilter}
+                      onChange={(e) => setLayerFilter(e.target.value)}
+                    />
+                    {layerFilter && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ height: 16, minWidth: 16, padding: 0 }}
+                        onClick={() => setLayerFilter('')}
+                      >
+                        <X size={10} />
+                      </button>
+                    )}
+                  </label>
+                </div>
+              )}
 
               <div
                 style={{ paddingBottom: 18, minHeight: 80 }}
@@ -595,10 +691,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 }}
               >
                 {flatRows.length === 0 ? (
-                  <div style={{ padding: 14, color: 'var(--text-muted)', fontSize: 11 }}>
+                  <div style={{ padding: '12px 16px', color: 'var(--text-muted)', fontSize: 11 }}>
                     {Object.keys(page.nodes).length === 0
-                      ? 'No layers on this page yet. Use the toolbar below to draw.'
-                      : 'No layers match this filter.'}
+                      ? 'Empty page'
+                      : 'No matching layers'}
                   </div>
                 ) : (
                   flatRows.map(({ node, depth, hasChildren }) => {
@@ -676,26 +772,33 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           <button
                             type="button"
                             className="icon-btn"
-                            style={{ height: 18, minWidth: 16, padding: 0 }}
+                            style={{ height: 18, minWidth: 14, padding: 0, color: 'var(--text-muted)' }}
                             aria-label={isCollapsed ? 'Expand layer' : 'Collapse layer'}
                             onClick={(e) => {
                               e.stopPropagation();
                               setCollapsedIds((prev) => ({ ...prev, [node.id]: !prev[node.id] }));
                             }}
                           >
-                            {isCollapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+                            {isCollapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
                           </button>
                         ) : (
-                          <span style={{ width: 16, flexShrink: 0 }} />
+                          <span style={{ width: 14, flexShrink: 0 }} />
                         )}
-                        {kindIcon(node.kind)}
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            color: isComp ? 'var(--component-accent)' : 'var(--text-muted)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {kindIcon(node.kind)}
+                        </span>
                         {isRenaming ? (
                           <input
                             autoFocus
                             className="field-input"
                             style={{
-                              fontFamily: 'var(--font-ui)',
-                              background: 'var(--app-bg)',
+                              background: 'var(--surface-1)',
                               border: '1px solid var(--accent)',
                               borderRadius: 3,
                               padding: '1px 4px',
@@ -725,20 +828,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           <button
                             type="button"
                             className="icon-btn"
-                            style={{ height: 20, minWidth: 20, padding: 0 }}
+                            style={{ height: 18, minWidth: 18, padding: 0 }}
                             title={node.locked ? 'Unlock' : 'Lock'}
                             onClick={() => onToggleLock(node.id, !node.locked)}
                           >
-                            {node.locked ? <Lock size={11} /> : <Unlock size={11} />}
+                            {node.locked ? <Lock size={10} /> : <Unlock size={10} />}
                           </button>
                           <button
                             type="button"
                             className="icon-btn"
-                            style={{ height: 20, minWidth: 20, padding: 0 }}
+                            style={{ height: 18, minWidth: 18, padding: 0 }}
                             title={node.visible ? 'Hide' : 'Show'}
                             onClick={() => onToggleVisible(node.id, !node.visible)}
                           >
-                            {node.visible ? <Eye size={11} /> : <EyeOff size={11} />}
+                            {node.visible ? <Eye size={10} /> : <EyeOff size={10} />}
                           </button>
                         </div>
                       </div>
@@ -753,41 +856,124 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'assets' && (
         <div className="panel-scroll">
-          <PanelSection title={`Local Components (${components.length})`}>
-            {components.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                Select any Frame or Layer and click &ldquo;Create Component&rdquo; in the right sidebar to reuse it here.
+          {/* Figma UI3 Assets Search Bar */}
+          <div
+            style={{
+              padding: '10px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
+            <label className="field-box" style={{ flex: 1, height: 28, borderRadius: 6 }}>
+              <Search size={12} style={{ color: 'var(--text-muted)' }} />
+              <input
+                className="field-input"
+                placeholder="Search all libraries"
+                value={assetQuery}
+                onChange={(e) => setAssetQuery(e.target.value)}
+              />
+            </label>
+            <IconButton title="Filter components" onClick={() => setAssetsExpanded((v) => !v)}>
+              <SlidersHorizontal size={13} />
+            </IconButton>
+          </div>
+
+          <div className="panel-section">
+            <div
+              className="panel-header"
+              style={{ cursor: 'pointer', marginBottom: assetsExpanded ? 8 : 0 }}
+              onClick={() => setAssetsExpanded((v) => !v)}
+            >
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600 }}>Created in this file</div>
+                <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted)' }}>
+                  {components.length} component{components.length === 1 ? '' : 's'}
+                </div>
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {components.map((comp) => (
-                  <div
-                    key={comp.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: 8,
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-sm)',
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ color: 'var(--component-accent)', fontWeight: 600 }}>{comp.name}</div>
-                      <div className="statusbar-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        {Math.round(comp.width)} × {Math.round(comp.height)}
-                      </div>
-                    </div>
-                    <IconButton primary onClick={() => onInstantiateComponent(comp.id)}>
-                      <Plus size={12} />
-                      <span>Insert</span>
-                    </IconButton>
+              {assetsExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </div>
+
+            {assetsExpanded && (
+              <>
+                {components.length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                    Select any Frame or Layer and click &ldquo;Create Component&rdquo; in the right sidebar to reuse it here.
                   </div>
-                ))}
-              </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    {components.map((comp) => {
+                      const fill = comp.fills[0];
+                      const previewBg =
+                        fill?.type === 'SOLID' ? colorToHex(fill.color) : 'var(--surface-3)';
+                      return (
+                        <button
+                          key={comp.id}
+                          type="button"
+                          onClick={() => onInstantiateComponent(comp.id)}
+                          title={`Click to insert instance of ${comp.name}`}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 5,
+                            padding: 6,
+                            background: 'var(--surface-2)',
+                            border: '1px solid transparent',
+                            borderRadius: 'var(--radius-sm)',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: '100%',
+                              height: 54,
+                              borderRadius: 4,
+                              background: 'var(--app-bg)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: 8,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: '82%',
+                                height: Math.max(14, Math.min(32, Math.round((comp.height / Math.max(1, comp.width)) * 54))),
+                                borderRadius: Math.min(8, comp.corner_radii.top_left),
+                                background: previewBg,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 9,
+                                color: '#fff',
+                                overflow: 'hidden',
+                              }}
+                            />
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 500,
+                              color: 'var(--component-accent)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              width: '100%',
+                            }}
+                          >
+                            {comp.name}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
-          </PanelSection>
+          </div>
 
           <PanelSection title={`Shared Styles (${(document.styles ?? []).length})`}>
             {(document.styles ?? []).length === 0 ? (
@@ -803,9 +989,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '5px 8px',
+                      padding: '4px 8px',
                       background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
                       borderRadius: 'var(--radius-xs)',
                       fontSize: 11,
                     }}
@@ -853,7 +1038,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     style={{
                       padding: 4,
                       background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
                       borderRadius: 'var(--radius-xs)',
                     }}
                   >
@@ -886,11 +1070,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           >
             {document.collections.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                No variable collections in this document. Click &ldquo;Open Table&rdquo; to create colors, numbers, strings, and modes.
+                No variable collections in this document. Click &ldquo;Open Table&rdquo; to manage variables and modes.
               </div>
             ) : (
               <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                {document.collections.length} collection(s). Open the full table editor to edit all types and modes.
+                {document.collections.length} collection(s) active.
               </div>
             )}
           </PanelSection>
@@ -902,7 +1086,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               action={
                 <select
                   className="field-select"
-                  style={{ width: 114, height: 22 }}
+                  style={{ width: 108, height: 22 }}
                   value={col.active_mode_id}
                   onChange={(e) => onSetVariableMode(col.id, e.target.value)}
                 >
@@ -917,7 +1101,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {col.variables.map((v) => {
                   const activeVal = v.values_by_mode[col.active_mode_id];
-                  const hex = activeVal?.type === 'COLOR' ? colorToHex(activeVal.value) : '#7668F2';
+                  const hex = activeVal?.type === 'COLOR' ? colorToHex(activeVal.value) : '#0D99FF';
                   return (
                     <div key={v.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -957,10 +1141,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     onChange={(e) => setNewVarName(e.target.value)}
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      background: 'var(--app-bg)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-xs)',
+                      background: 'var(--surface-2)',
+                      borderRadius: 'var(--radius-sm)',
                       padding: '4px 6px',
+                      height: 24,
                     }}
                   />
                   <IconButton
@@ -968,7 +1152,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     title="Add Color Variable"
                     onClick={() => {
                       if (newVarName.trim()) {
-                        onAddVariable(col.id, newVarName.trim(), '#7668F2');
+                        onAddVariable(col.id, newVarName.trim(), '#0D99FF');
                         setNewVarName('');
                       }
                     }}
@@ -1033,7 +1217,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   marginTop: 8,
                   padding: 8,
                   borderRadius: 'var(--radius-xs)',
-                  background: 'var(--app-bg)',
+                  background: 'var(--surface-2)',
                   border: `1px solid ${manifestResult.ok ? 'var(--success)' : 'var(--danger)'}`,
                   color: manifestResult.ok ? 'var(--success)' : 'var(--danger)',
                   fontSize: 11,
@@ -1060,14 +1244,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'search' && (
         <div className="panel-scroll">
-          <PanelSection title="Find & Replace on Active Page">
+          <PanelSection title="Find & Replace">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label className="field-box">
                 <Search size={12} style={{ color: 'var(--text-muted)' }} />
                 <input
                   autoFocus
                   className="field-input"
-                  style={{ fontFamily: 'var(--font-ui)' }}
                   placeholder="Find layers or text..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1081,11 +1264,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   onChange={(e) => setReplaceQuery(e.target.value)}
                   style={{
                     flex: 1,
-                    fontFamily: 'var(--font-ui)',
-                    background: 'var(--app-bg)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-xs)',
-                    padding: '4px 6px',
+                    background: 'var(--surface-2)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '4px 7px',
+                    height: 24,
                   }}
                 />
                 <IconButton
@@ -1140,7 +1322,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'comments' && (
         <div className="panel-scroll">
-          <PanelSection title={`Threads (${(page.comments ?? []).length})`}>
+          <PanelSection title={`Comments (${(page.comments ?? []).length})`}>
             {(page.comments ?? []).length === 0 ? (
               <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                 Select the Comment tool (C) in the bottom toolbar and click anywhere on the canvas to leave a review note.
@@ -1153,7 +1335,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     style={{
                       padding: 8,
                       background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
                       borderRadius: 'var(--radius-sm)',
                       opacity: thread.resolved ? 0.65 : 1,
                     }}
@@ -1209,11 +1390,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           }
                         }}
                         style={{
-                          fontFamily: 'var(--font-ui)',
-                          background: 'var(--app-bg)',
-                          border: '1px solid var(--border)',
-                          borderRadius: 'var(--radius-xs)',
+                          background: 'var(--surface-1)',
+                          borderRadius: 'var(--radius-sm)',
                           padding: '4px 6px',
+                          height: 24,
                         }}
                       />
                     </div>

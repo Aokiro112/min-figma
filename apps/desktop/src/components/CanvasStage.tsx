@@ -385,26 +385,38 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Background: adapt default dark bg in light mode unless user customized page bg
-    let bgCss = scene.background_css || '#171923';
-    if (theme === 'light' && (bgCss === 'rgb(23, 25, 35)' || bgCss === '#171923')) {
-      bgCss = '#E9EAF0';
+    // Background: match Figma UI3 default canvas (#1E1E1E dark / #F5F5F5 light) unless user customized page bg
+    let bgCss = scene.background_css || '#1E1E1E';
+    const isDefaultDark =
+      bgCss === 'rgb(23, 25, 35)' ||
+      bgCss === '#171923' ||
+      bgCss === 'rgb(30, 30, 30)' ||
+      bgCss === '#1E1E1E' ||
+      bgCss === '#1e1e1e';
+    if (isDefaultDark) {
+      bgCss = theme === 'light' ? '#F5F5F5' : '#1E1E1E';
     }
     ctx.fillStyle = bgCss;
     ctx.fillRect(0, 0, size.width, size.height);
 
-    // Subtle canvas dot grid (adapts to zoom & theme)
-    if (viewport.zoom >= 0.4) {
-      const step = 32 * viewport.zoom;
+    // Subtle pixel grid only at high zoom (>= 800%), matching Figma
+    if (viewport.zoom >= 8) {
+      const step = viewport.zoom;
       const offsetX = ((-viewport.x * viewport.zoom) % step + step) % step;
       const offsetY = ((-viewport.y * viewport.zoom) % step + step) % step;
-      ctx.fillStyle =
-        theme === 'light' ? 'rgba(32, 33, 43, 0.14)' : 'rgba(194, 195, 206, 0.08)';
+      ctx.strokeStyle =
+        theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.07)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let gx = offsetX; gx < size.width; gx += step) {
-        for (let gy = offsetY; gy < size.height; gy += step) {
-          ctx.fillRect(gx, gy, 1.2, 1.2);
-        }
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, size.height);
       }
+      for (let gy = offsetY; gy < size.height; gy += step) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(size.width, gy);
+      }
+      ctx.stroke();
     }
 
     // World transform
@@ -422,7 +434,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const tx = getWorldX(page, target);
       const ty = getWorldY(page, target);
       ctx.save();
-      ctx.strokeStyle = '#7668F2';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 2 / viewport.zoom;
       ctx.setLineDash([5 / viewport.zoom, 3 / viewport.zoom]);
       ctx.strokeRect(tx, ty, target.width, target.height);
@@ -442,14 +454,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             const ex = getWorldX(page, target);
             const ey = getWorldY(page, target) + Math.min(80, target.height / 2);
             ctx.save();
-            ctx.strokeStyle = '#8B80FF';
+            ctx.strokeStyle = '#0D99FF';
             ctx.lineWidth = 2 / viewport.zoom;
             ctx.beginPath();
             ctx.moveTo(sx, sy);
             ctx.bezierCurveTo((sx + ex) / 2, sy, (sx + ex) / 2, ey, ex, ey);
             ctx.stroke();
             drawArrowHead(ctx, (sx + ex) / 2, ey, ex, ey, 9 / viewport.zoom);
-            ctx.fillStyle = '#7668F2';
+            ctx.fillStyle = '#0D99FF';
             ctx.beginPath();
             ctx.arc(sx, sy, 4.5 / viewport.zoom, 0, Math.PI * 2);
             ctx.fill();
@@ -461,7 +473,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     if (protoWirePreview) {
       ctx.save();
-      ctx.strokeStyle = '#8B80FF';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 2 / viewport.zoom;
       ctx.setLineDash([5 / viewport.zoom, 4 / viewport.zoom]);
       ctx.beginPath();
@@ -479,7 +491,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       if (protoWirePreview.targetId && page.nodes[protoWirePreview.targetId]) {
         const tn = page.nodes[protoWirePreview.targetId];
         ctx.save();
-        ctx.strokeStyle = '#35B881';
+        ctx.strokeStyle = '#14AE5C';
         ctx.lineWidth = 2 / viewport.zoom;
         ctx.strokeRect(getWorldX(page, tn), getWorldY(page, tn), tn.width, tn.height);
         ctx.restore();
@@ -491,8 +503,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const cmt = page.comments![i];
       ctx.save();
       const r = 12 / viewport.zoom;
-      ctx.fillStyle = cmt.resolved ? '#555766' : '#7668F2';
-      ctx.strokeStyle = '#F4F4F7';
+      ctx.fillStyle = cmt.resolved ? '#555766' : '#0D99FF';
+      ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 1.5 / viewport.zoom;
       ctx.beginPath();
       ctx.arc(cmt.x, cmt.y, r, 0, Math.PI * 2);
@@ -506,16 +518,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ctx.restore();
     }
 
-    // Individual selection outlines
+    // Individual selection outlines & Figma dimension pill
     for (const sid of selectedIds) {
       const node = page.nodes[sid];
       if (!node) continue;
       const wx = getWorldX(page, node);
       const wy = getWorldY(page, node);
-      const color =
-        node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET' || node.kind === 'INSTANCE'
-          ? '#A69EFF'
-          : '#8B80FF';
+      const isComp =
+        node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET' || node.kind === 'INSTANCE';
+      const color = isComp ? '#9747FF' : '#0D99FF';
+
+      if (
+        !node.parent_id &&
+        (node.kind === 'FRAME' ||
+          node.kind === 'SECTION' ||
+          node.kind === 'COMPONENT' ||
+          node.kind === 'COMPONENT_SET' ||
+          node.kind === 'SLIDE')
+      ) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `500 ${11 / viewport.zoom}px Inter, sans-serif`;
+        ctx.fillText(node.name, wx, wy - 8 / viewport.zoom);
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.translate(wx + node.width / 2, wy + node.height / 2);
@@ -528,13 +554,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
       if (selectedIds.length === 1 && !node.locked && editingVectorId !== node.id) {
         drawSelectionHandles(ctx, 0, 0, node.width, node.height, viewport.zoom, color);
+        drawDimensionPill(
+          ctx,
+          node.width / 2,
+          node.height + 6 / viewport.zoom,
+          `${Math.round(node.width)} × ${Math.round(node.height)}`,
+          viewport.zoom,
+          color,
+        );
         // Prototype noodle drag port on right edge
         if (inspectorTab === 'prototype') {
-          ctx.fillStyle = '#7668F2';
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 1.5 / viewport.zoom;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#0D99FF';
+          ctx.lineWidth = 1.8 / viewport.zoom;
           ctx.beginPath();
-          ctx.arc(node.width, node.height / 2, 6 / viewport.zoom, 0, Math.PI * 2);
+          ctx.arc(node.width, node.height / 2, 5.5 / viewport.zoom, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
@@ -545,7 +579,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Multi-selection combined bounding box & handles
     if (multiSelectionBounds) {
       ctx.save();
-      ctx.strokeStyle = '#8B80FF';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 1.5 / viewport.zoom;
       ctx.strokeRect(
         multiSelectionBounds.x,
@@ -560,7 +594,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         multiSelectionBounds.width,
         multiSelectionBounds.height,
         viewport.zoom,
-        '#8B80FF',
+        '#0D99FF',
+      );
+      drawDimensionPill(
+        ctx,
+        multiSelectionBounds.x + multiSelectionBounds.width / 2,
+        multiSelectionBounds.y + multiSelectionBounds.height + 6 / viewport.zoom,
+        `${Math.round(multiSelectionBounds.width)} × ${Math.round(multiSelectionBounds.height)}`,
+        viewport.zoom,
+        '#0D99FF',
       );
       ctx.restore();
     }
@@ -652,7 +694,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Pen tool live Bezier preview
     if (penPoints.length > 0) {
       ctx.save();
-      ctx.strokeStyle = '#8B80FF';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 1.8 / viewport.zoom;
       ctx.beginPath();
       ctx.moveTo(penPoints[0].x, penPoints[0].y);
@@ -682,15 +724,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       for (let i = 0; i < penPoints.length; i += 1) {
         const pt = penPoints[i];
         if (pt.handleOut[0] !== 0 || pt.handleOut[1] !== 0) {
-          ctx.strokeStyle = '#A69EFF';
+          ctx.strokeStyle = '#0D99FF';
           ctx.lineWidth = 1 / viewport.zoom;
           ctx.beginPath();
           ctx.moveTo(pt.x + pt.handleIn[0], pt.y + pt.handleIn[1]);
           ctx.lineTo(pt.x + pt.handleOut[0], pt.y + pt.handleOut[1]);
           ctx.stroke();
         }
-        ctx.fillStyle = i === 0 && penPoints.length >= 3 ? '#35B881' : '#F4F4F7';
-        ctx.strokeStyle = '#7668F2';
+        ctx.fillStyle = i === 0 && penPoints.length >= 3 ? '#14AE5C' : '#FFFFFF';
+        ctx.strokeStyle = '#0D99FF';
         ctx.lineWidth = 1.5 / viewport.zoom;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 4 / viewport.zoom, 0, Math.PI * 2);
@@ -703,7 +745,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Pencil freehand preview
     if (pencilPreview.length >= 2) {
       ctx.save();
-      ctx.strokeStyle = '#8B80FF';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 2.2 / viewport.zoom;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -719,8 +761,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Marquee selection box
     if (marqueeRect) {
       ctx.save();
-      ctx.fillStyle = 'rgba(139, 128, 255, 0.14)';
-      ctx.strokeStyle = '#8B80FF';
+      ctx.fillStyle = 'rgba(13, 153, 255, 0.14)';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 1 / viewport.zoom;
       ctx.fillRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
       ctx.strokeRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
@@ -730,11 +772,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Draft creation box
     if (draftBox) {
       ctx.save();
-      ctx.fillStyle = 'rgba(118, 104, 242, 0.16)';
-      ctx.strokeStyle = '#7668F2';
+      ctx.fillStyle = 'rgba(13, 153, 255, 0.14)';
+      ctx.strokeStyle = '#0D99FF';
       ctx.lineWidth = 1.2 / viewport.zoom;
       ctx.fillRect(draftBox.x, draftBox.y, draftBox.w, draftBox.h);
       ctx.strokeRect(draftBox.x, draftBox.y, draftBox.w, draftBox.h);
+      drawDimensionPill(
+        ctx,
+        draftBox.x + draftBox.w / 2,
+        draftBox.y + draftBox.h + 6 / viewport.zoom,
+        `${Math.round(draftBox.w)} × ${Math.round(draftBox.h)}`,
+        viewport.zoom,
+        '#0D99FF',
+      );
       ctx.restore();
     }
 
@@ -1614,6 +1664,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         finalW,
         finalH,
       );
+      if (kind === 'TEXT') {
+        const parentFill = parentNode?.fills?.[0];
+        const parentIsLight =
+          parentFill?.type === 'SOLID' &&
+          0.299 * parentFill.color.r + 0.587 * parentFill.color.g + 0.114 * parentFill.color.b > 0.55;
+        if (parentIsLight || (!parentNode && theme === 'light')) {
+          node.fills = [{ type: 'SOLID', color: { r: 0.118, g: 0.118, b: 0.118, a: 1 }, visible: true }];
+        }
+      }
       if (kind === 'CONNECTOR') {
         const endSnapId = await resolveHit(wx, wy, false);
         node.connector_start_id = d.startSnapId;
@@ -1827,6 +1886,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             width: Math.max(140, editingNode.width * viewport.zoom),
             height: Math.max(48, editingNode.height * viewport.zoom),
             fontSize: (editingNode.text_style?.font_size ?? 16) * viewport.zoom,
+            fontWeight: editingNode.text_style?.font_weight ?? 500,
+            lineHeight: `${(editingNode.text_style?.line_height ?? 22) * viewport.zoom}px`,
+            fontFamily: editingNode.text_style?.font_family ?? 'Inter, sans-serif',
+            color:
+              editingNode.fills[0]?.type === 'SOLID'
+                ? `rgba(${Math.round(editingNode.fills[0].color.r * 255)}, ${Math.round(editingNode.fills[0].color.g * 255)}, ${Math.round(editingNode.fills[0].color.b * 255)}, ${editingNode.fills[0].color.a})`
+                : 'var(--text-primary)',
           }}
           value={editingTextVal}
           onChange={(e) => setEditingTextVal(e.target.value)}
@@ -1918,14 +1984,14 @@ function makeDefaultNode(
           {
             type: 'SOLID',
             color: isFrame
-              ? { r: 0.161, g: 0.165, b: 0.208, a: 1 }
+              ? { r: 1, g: 1, b: 1, a: 1 }
               : isSection
-                ? { r: 0.161, g: 0.165, b: 0.208, a: 0.45 }
+                ? { r: 0.22, g: 0.22, b: 0.22, a: 0.45 }
                 : isSticky
                   ? { r: 0.96, g: 0.85, b: 0.48, a: 1 }
                   : isText
-                    ? { r: 0.957, g: 0.957, b: 0.969, a: 1 }
-                    : { r: 0.463, g: 0.408, b: 0.949, a: 1 },
+                    ? { r: 0.95, g: 0.95, b: 0.95, a: 1 }
+                    : { r: 0.851, g: 0.851, b: 0.851, a: 1 },
             visible: true,
           },
         ],
@@ -2013,6 +2079,43 @@ function makeDefaultNode(
     interactions: [],
     dev: { ready_for_dev: false, notes: '', links: [] },
   };
+}
+
+function drawDimensionPill(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  topY: number,
+  label: string,
+  zoom: number,
+  color: string,
+): void {
+  ctx.save();
+  ctx.font = `500 ${11 / zoom}px Inter, sans-serif`;
+  const textW = ctx.measureText(label).width;
+  const padX = 5 / zoom;
+  const h = 16 / zoom;
+  const w = textW + padX * 2;
+  const r = 3 / zoom;
+  const x = cx - w / 2;
+  const y = topY;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, cx, y + h / 2 + 0.3 / zoom);
+  ctx.restore();
 }
 
 function drawSelectionHandles(
@@ -2110,11 +2213,11 @@ function drawRulers(
 ): void {
   const rulerSize = 20;
   ctx.save();
-  ctx.fillStyle = theme === 'light' ? '#F8F8FB' : '#292A35';
+  ctx.fillStyle = theme === 'light' ? '#FFFFFF' : '#2C2C2C';
   ctx.fillRect(0, 0, width, rulerSize);
   ctx.fillRect(0, 0, rulerSize, height);
 
-  ctx.strokeStyle = theme === 'light' ? '#DFE0E8' : '#41424F';
+  ctx.strokeStyle = theme === 'light' ? '#E6E6E6' : '#3D3D3D';
   ctx.beginPath();
   ctx.moveTo(0, rulerSize);
   ctx.lineTo(width, rulerSize);
@@ -2139,7 +2242,7 @@ function drawRulers(
       maxY = Math.max(maxY, wy + n.height);
     }
     if (Number.isFinite(minX)) {
-      ctx.fillStyle = 'rgba(118, 104, 242, 0.28)';
+      ctx.fillStyle = 'rgba(13, 153, 255, 0.24)';
       const sx1 = (minX - viewport.x) * viewport.zoom;
       const sx2 = (maxX - viewport.x) * viewport.zoom;
       ctx.fillRect(Math.max(rulerSize, sx1), 0, Math.max(1, sx2 - Math.max(rulerSize, sx1)), rulerSize);
@@ -2187,7 +2290,7 @@ function drawRulers(
     ctx.restore();
   }
 
-  ctx.fillStyle = theme === 'light' ? '#F8F8FB' : '#292A35';
+  ctx.fillStyle = theme === 'light' ? '#FFFFFF' : '#2C2C2C';
   ctx.fillRect(0, 0, rulerSize, rulerSize);
   ctx.restore();
 }

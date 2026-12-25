@@ -162,7 +162,7 @@ function createWindow(): void {
     y: winState.y,
     minWidth: 820,
     minHeight: 580,
-    backgroundColor: '#20212B',
+    backgroundColor: '#1E1E1E',
     title: 'MIN-FIGMA',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

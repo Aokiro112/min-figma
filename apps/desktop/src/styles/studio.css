@@ -15,8 +15,8 @@ body,
   background: var(--app-bg);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-md);
-  line-height: 1.4;
+  font-size: var(--font-sm);
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -25,8 +25,24 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 0px;
+}
+
+/* Custom thin scrollbars matching Figma UI3 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
 }
 
 /* UI3 Full-Height 5-Region Studio Shell */
@@ -39,9 +55,9 @@ textarea:focus-visible {
   position: relative;
 }
 
-/* Region A: Left Navigation Bar (56px wide, full height) */
+/* Region A: Left Navigation Bar (48px wide, full height) */
 .nav-rail {
-  width: 56px;
+  width: var(--rail-width);
   flex-shrink: 0;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
@@ -49,7 +65,7 @@ textarea:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 4px;
+  padding: 8px 0;
   z-index: 30;
 }
 
@@ -57,45 +73,47 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
 }
 
 .nav-menu-trigger {
-  width: 40px;
-  height: 36px;
-  border: 1px solid transparent;
+  width: 32px;
+  height: 32px;
+  border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   cursor: pointer;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  transition: background 90ms ease;
 }
 
-.nav-menu-trigger:hover,
+.nav-menu-trigger:hover {
+  background: var(--surface-2);
+}
+
 .nav-menu-trigger.open {
-  background: var(--surface-3);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .rail-divider {
-  width: 28px;
+  width: 24px;
   height: 1px;
   background: var(--border);
-  margin: 4px 0;
+  margin: 2px 0;
 }
 
 .rail-btn {
-  width: 48px;
-  min-height: 44px;
-  padding: 5px 2px;
-  border: 1px solid transparent;
+  width: 44px;
+  padding: 2px 0;
+  border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -103,24 +121,62 @@ textarea:focus-visible {
   gap: 3px;
   cursor: pointer;
   position: relative;
-  transition: background 100ms ease, color 100ms ease;
 }
 
-.rail-btn:hover {
-  background: var(--surface-3);
+.rail-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 90ms ease, color 90ms ease;
+}
+
+.rail-btn:hover .rail-icon-box {
+  background: var(--surface-2);
   color: var(--text-primary);
 }
 
-.rail-btn.active {
+.rail-btn.active .rail-icon-box {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
+.studio-shell.dev-mode .rail-btn.active .rail-icon-box {
+  background: var(--dev-soft);
+  color: var(--dev-accent);
+}
+
+.rail-btn.active .rail-label {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
 .rail-label {
   font-size: 10px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.01em;
+  font-weight: 400;
+  line-height: 12px;
+  color: var(--text-secondary);
+  letter-spacing: 0.005em;
+}
+
+.rail-utility-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rail-utility-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 /* Shared Buttons & Controls */
@@ -128,10 +184,10 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 26px;
-  min-width: 26px;
-  padding: 0 7px;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -140,12 +196,12 @@ textarea:focus-visible {
   font-size: var(--font-sm);
   font-weight: 500;
   cursor: pointer;
-  transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+  transition: background 80ms ease, color 80ms ease, border-color 80ms ease;
   white-space: nowrap;
 }
 
 .icon-btn:hover:not(:disabled) {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-primary);
 }
 
@@ -157,13 +213,14 @@ textarea:focus-visible {
 .icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: var(--accent);
 }
 
 .icon-btn.primary {
   background: var(--accent);
   color: var(--accent-ink);
-  font-weight: 600;
+  font-weight: 500;
+  height: 26px;
+  padding: 0 10px;
 }
 
 .icon-btn.primary:hover:not(:disabled) {
@@ -175,15 +232,24 @@ textarea:focus-visible {
   background: var(--accent-pressed);
 }
 
+.studio-shell.dev-mode .icon-btn.primary.share-btn {
+  background: var(--dev-accent);
+}
+
+.studio-shell.dev-mode .icon-btn.primary.share-btn:hover:not(:disabled) {
+  background: var(--dev-accent-hover);
+}
+
 .icon-btn.subtle {
   background: var(--surface-2);
-  border-color: var(--border);
+  border-color: transparent;
   color: var(--text-primary);
+  height: 26px;
+  padding: 0 8px;
 }
 
 .icon-btn.subtle:hover:not(:disabled) {
   background: var(--surface-3);
-  border-color: var(--border-strong);
 }
 
 /* Region B & D: Sidebars + Resize Handles */
@@ -214,11 +280,13 @@ textarea:focus-visible {
 }
 
 .resize-handle-v {
-  width: 4px;
+  width: 3px;
+  margin-left: -1.5px;
+  margin-right: -1.5px;
   cursor: col-resize;
   background: transparent;
   flex-shrink: 0;
-  z-index: 20;
+  z-index: 22;
   transition: background 120ms ease;
 }
 
@@ -229,11 +297,11 @@ textarea:focus-visible {
 
 /* UI3 Left Sidebar File Header */
 .sidebar-file-header {
-  padding: 10px 10px 8px;
+  padding: 10px 12px 10px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -242,18 +310,30 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  min-height: 24px;
+}
+
+.doc-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
 }
 
 .doc-title-input {
+  min-width: 40px;
+  max-width: 100%;
+  width: auto;
   flex: 1;
-  min-width: 0;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
-  padding: 3px 5px;
+  padding: 2px 4px;
+  margin-left: -4px;
   border-radius: var(--radius-xs);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -274,9 +354,9 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 5px;
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  min-height: 18px;
 }
 
 .status-dot {
@@ -285,6 +365,7 @@ textarea:focus-visible {
   border-radius: 50%;
   background: var(--success);
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .status-dot.unsaved {
@@ -295,13 +376,27 @@ textarea:focus-visible {
   background: var(--text-muted);
 }
 
-/* UI3 Right Sidebar Header (Collaboration / Share + Design/Prototype + Zoom) */
+/* UI3 Right Sidebar Header (Collab / Play / Share + Design/Prototype + Zoom) */
 .inspector-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px 6px;
+  padding: 10px 12px 6px;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.workspace-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #f2c94c;
+  color: #1e1e1e;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -309,7 +404,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px 8px;
+  padding: 2px 12px 8px;
   border-bottom: 1px solid var(--border);
   gap: 6px;
   flex-shrink: 0;
@@ -317,17 +412,18 @@ textarea:focus-visible {
 
 .ui3-pill-tabs {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
 }
 
 .ui3-pill-tab {
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -337,8 +433,9 @@ textarea:focus-visible {
 }
 
 .ui3-pill-tab.active {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-primary);
+  font-weight: 600;
 }
 
 .inspector-object-header {
@@ -347,23 +444,11 @@ textarea:focus-visible {
   justify-content: space-between;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
   flex-shrink: 0;
-}
-
-.panel-title-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--space-3);
-  height: 38px;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--font-md);
-  font-weight: 600;
-  color: var(--text-primary);
-  flex-shrink: 0;
+  min-height: 40px;
 }
 
 .panel-scroll {
@@ -374,7 +459,7 @@ textarea:focus-visible {
 
 .panel-section {
   border-bottom: 1px solid var(--border);
-  padding: 10px 12px;
+  padding: 10px 12px 12px;
 }
 
 .panel-header {
@@ -382,25 +467,33 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
-  font-size: var(--font-sm);
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-primary);
+  min-height: 22px;
 }
 
-/* Segmented Toggle Group (UI3 Alignment & Layout strips) */
+.panel-sublabel {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+/* Segmented Toggle Group (UI3 Alignment & Layout strips — borderless subtle pill) */
 .ui3-seg-bar {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  background: var(--app-bg);
-  border: 1px solid var(--border);
+  background: var(--surface-2);
   border-radius: var(--radius-sm);
   padding: 2px;
   gap: 1px;
+  height: 24px;
 }
 
 .ui3-seg-btn {
-  height: 24px;
+  height: 20px;
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -409,22 +502,32 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  padding: 0;
 }
 
-.ui3-seg-btn:hover {
-  background: var(--surface-3);
+.ui3-seg-btn:hover:not(:disabled) {
   color: var(--text-primary);
+}
+
+.ui3-seg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .ui3-seg-btn.active {
-  background: var(--surface-3);
+  background: var(--surface-1);
   color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+[data-theme='dark'] .ui3-seg-btn.active {
+  background: var(--surface-3);
 }
 
 .prop-grid-2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .prop-grid-3 {
@@ -439,27 +542,46 @@ textarea:focus-visible {
   gap: 4px;
 }
 
+.prop-row-with-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Figma UI3 Borderless-at-rest Input Pill */
 .field-box {
   display: flex;
   align-items: center;
   gap: 5px;
-  background: var(--app-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  padding: 0 6px;
-  height: 26px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 7px;
+  height: var(--control-height);
   min-width: 0;
+  transition: border-color 80ms ease;
+}
+
+.field-box:hover {
+  border-color: var(--border-strong);
 }
 
 .field-box:focus-within {
   border-color: var(--accent);
+  background: var(--surface-2);
 }
 
 .field-label {
-  font-family: var(--font-mono);
-  font-size: var(--font-xs);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
   color: var(--text-muted);
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
 }
 
 .field-input {
@@ -468,24 +590,40 @@ textarea:focus-visible {
   background: transparent;
   border: none;
   color: var(--text-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
-  font-size: var(--font-sm);
+  font-size: 11px;
   outline: none;
+  padding: 0;
+}
+
+/* Hide browser number spinners for Figma clean numeric fields */
+.field-input[type='number']::-webkit-inner-spin-button,
+.field-input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.field-input[type='number'] {
+  -moz-appearance: textfield;
 }
 
 .field-select {
   width: 100%;
   min-width: 0;
-  height: 26px;
-  background: var(--app-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  height: var(--control-height);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: 11px;
   padding: 0 6px;
   outline: none;
+  cursor: pointer;
+}
+
+.field-select:hover {
+  border-color: var(--border-strong);
 }
 
 .field-select:focus {
@@ -494,14 +632,75 @@ textarea:focus-visible {
 
 .field-textarea {
   width: 100%;
-  background: var(--app-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
   padding: var(--space-2);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: 11px;
   resize: vertical;
+}
+
+.field-textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* UI3 Unified Paint Row ([swatch] [HEX] | [100%]) */
+.paint-pill {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.paint-pill:hover {
+  border-color: var(--border-strong);
+}
+
+.paint-pill:focus-within {
+  border-color: var(--accent);
+}
+
+.paint-swatch-btn {
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  border-radius: 3px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.paint-hex-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  padding: 0 6px;
+  outline: none;
+}
+
+.paint-opacity-wrap {
+  display: flex;
+  align-items: center;
+  width: 52px;
+  height: 100%;
+  border-left: 1px solid var(--border);
+  padding: 0 6px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 /* Layer Rows & Pages */
@@ -509,39 +708,48 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 8px;
-  font-size: var(--font-sm);
+  height: 28px;
+  padding: 0 8px;
+  margin: 0 8px;
+  font-size: 11px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--text-secondary);
 }
 
 .page-row:hover {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-primary);
 }
 
 .page-row.active {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.page-row .page-delete-btn {
+  opacity: 0;
+}
+
+.page-row:hover .page-delete-btn {
+  opacity: 1;
 }
 
 .layer-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   height: 28px;
-  padding-right: 8px;
+  padding-right: 6px;
   cursor: pointer;
-  color: var(--text-secondary);
-  border-radius: var(--radius-xs);
-  margin: 0 6px;
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  margin: 1px 8px;
 }
 
 .layer-row:hover {
-  background: var(--surface-3);
-  color: var(--text-primary);
+  background: var(--surface-2);
 }
 
 .layer-row.selected {
@@ -551,6 +759,10 @@ textarea:focus-visible {
 
 .layer-row.component {
   color: var(--component-accent);
+}
+
+.layer-row.component.selected {
+  background: var(--component-soft);
 }
 
 .layer-row.drop-target {
@@ -564,17 +776,21 @@ textarea:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-sm);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.layer-row.selected .layer-name {
+  font-weight: 500;
 }
 
 .layer-actions {
   display: flex;
-  gap: 2px;
+  gap: 1px;
   opacity: 0;
 }
 
-.layer-row:hover .layer-actions,
-.layer-row.selected .layer-actions {
+.layer-row:hover .layer-actions {
   opacity: 1;
 }
 
@@ -597,7 +813,7 @@ textarea:focus-visible {
 /* Region E: UI3 Floating Bottom Toolbar Pill */
 .bottom-toolbar-wrap {
   position: absolute;
-  bottom: 14px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
@@ -608,12 +824,11 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 6px;
-  height: 46px;
+  padding: 0 8px;
+  height: var(--toolbar-height);
   background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  box-shadow: var(--popover-shadow);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--toolbar-shadow);
 }
 
 .tool-group-split {
@@ -629,26 +844,31 @@ textarea:focus-visible {
   gap: 4px;
   height: 32px;
   min-width: 32px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background 80ms ease, color 80ms ease;
 }
 
 .tool-btn:hover {
-  background: var(--surface-3);
-  color: var(--text-primary);
+  background: var(--surface-2);
 }
 
 .tool-btn.active {
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+.studio-shell.dev-mode .tool-btn.active {
+  background: var(--dev-accent);
+  color: #ffffff;
 }
 
 .tool-chevron-btn {
@@ -660,14 +880,22 @@ textarea:focus-visible {
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   padding: 0;
 }
 
 .tool-chevron-btn:hover {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-primary);
+}
+
+.toolbar-mode-divider {
+  width: 1px;
+  height: 28px;
+  background: var(--border);
+  margin: 0 6px;
+  flex-shrink: 0;
 }
 
 .toolbar-mode-well {
@@ -675,19 +903,18 @@ textarea:focus-visible {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: var(--app-bg);
-  border: 1px solid var(--border);
+  background: var(--surface-2);
   border-radius: 8px;
-  margin-left: 4px;
+  height: 34px;
 }
 
 .toolbar-mode-btn {
   width: 28px;
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -696,13 +923,22 @@ textarea:focus-visible {
 
 .toolbar-mode-btn:hover {
   color: var(--text-primary);
-  background: var(--surface-3);
 }
 
 .toolbar-mode-btn.active {
-  background: var(--surface-2);
+  background: var(--surface-1);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme='dark'] .toolbar-mode-btn.active {
+  background: var(--surface-3);
+}
+
+.toolbar-mode-btn.dev-btn.active {
+  background: var(--dev-soft);
+  color: var(--dev-accent);
+  box-shadow: none;
 }
 
 .tool-divider {
@@ -713,26 +949,6 @@ textarea:focus-visible {
   flex-shrink: 0;
 }
 
-/* Compact Floating Canvas HUD (Top-Right so Bottom Pill remains unobstructed) */
-.canvas-hud-pill {
-  position: absolute;
-  right: 12px;
-  top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10px;
-  color: var(--text-muted);
-  opacity: 0.9;
-  z-index: 20;
-}
-
 .restore-ui-pill {
   position: absolute;
   top: 12px;
@@ -740,16 +956,16 @@ textarea:focus-visible {
   z-index: 35;
 }
 
-/* Popover / Dropdown Menus & Context Menu */
+/* Popover / Dropdown Menus & Context Menu (Figma UI3 always-crisp dark menu style) */
 .popover-menu {
   position: fixed;
-  min-width: 204px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--popover-shadow);
-  padding: 4px;
-  z-index: 200;
+  min-width: 212px;
+  background: #1e1e1e;
+  border: 1px solid #383838;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  padding: 6px;
+  z-index: 250;
 }
 
 .menu-item {
@@ -758,28 +974,30 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 6px 10px;
+  height: 28px;
+  padding: 0 10px;
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--text-primary);
+  color: #ffffff;
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: 12px;
+  font-weight: 400;
   cursor: pointer;
   text-align: left;
 }
 
 .menu-item:hover:not(:disabled) {
   background: var(--accent);
-  color: var(--accent-ink);
+  color: #ffffff;
 }
 
 .menu-item:hover:not(:disabled) .menu-shortcut {
-  color: var(--accent-ink);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .menu-item.danger {
-  color: var(--danger);
+  color: #ff6b57;
 }
 
 .menu-item.danger:hover:not(:disabled) {
@@ -793,15 +1011,124 @@ textarea:focus-visible {
 }
 
 .menu-shortcut {
-  font-family: var(--font-mono);
-  font-size: var(--font-xs);
-  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: #8c8c8c;
 }
 
 .menu-sep {
   height: 1px;
-  background: var(--border);
-  margin: 4px 2px;
+  background: #383838;
+  margin: 4px 0;
+}
+
+/* Figma UI3 Color Picker Popover */
+.color-picker-popover {
+  position: fixed;
+  width: 248px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--popover-shadow);
+  z-index: 260;
+  overflow: hidden;
+  user-select: none;
+}
+
+.cp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cp-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.cp-tab.active {
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.cp-mode-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cp-sv-square {
+  position: relative;
+  width: 100%;
+  height: 176px;
+  border-radius: 6px;
+  cursor: crosshair;
+  overflow: hidden;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.cp-slider-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.cp-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Constraints Crosshair Widget */
+.constraints-widget {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.constraints-box {
+  position: relative;
+  width: 74px;
+  height: 62px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.constraints-inner {
+  width: 30px;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  position: relative;
 }
 
 /* Pen / Recovery / Comment Banners */
@@ -814,7 +1141,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  background: var(--surface-2);
+  background: var(--surface-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--popover-shadow);
@@ -825,11 +1152,11 @@ textarea:focus-visible {
 
 .inline-text-editor {
   position: absolute;
-  background: var(--surface-1);
+  background: transparent;
   color: var(--text-primary);
   border: 1.5px solid var(--selection);
-  border-radius: var(--radius-xs);
-  padding: 4px 6px;
+  border-radius: 2px;
+  padding: 0;
   resize: none;
   outline: none;
   font-family: var(--font-ui);
@@ -839,23 +1166,53 @@ textarea:focus-visible {
 /* Dev Mode CSS block */
 .code-block {
   font-family: var(--font-mono);
-  font-size: var(--font-sm);
+  font-size: 11px;
   line-height: 1.55;
-  background: var(--app-bg);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px;
+  padding: 8px 10px;
   color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
 }
 
+/* Dev Mode Box Model */
+.box-model-outer {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px 22px;
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.box-model-border {
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 16px 18px;
+  position: relative;
+  background: var(--surface-1);
+}
+
+.box-model-padding {
+  border: 1px dashed var(--accent);
+  border-radius: 3px;
+  padding: 12px 16px;
+  position: relative;
+  background: var(--accent-soft);
+  text-align: center;
+  color: var(--text-primary);
+}
+
 /* Modals */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(16, 17, 24, 0.82);
+  background: rgba(0, 0, 0, 0.65);
   display: flex;
   flex-direction: column;
   z-index: 300;
@@ -896,14 +1253,14 @@ textarea:focus-visible {
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
-  padding: 16px 22px;
+  padding: 14px 20px;
   border-radius: var(--radius-md);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--font-sm);
   pointer-events: none;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .canvas-empty-hint kbd {
@@ -934,6 +1291,11 @@ textarea:focus-visible {
 .file-action-card:hover {
   background: var(--surface-3);
   border-color: var(--accent);
+}
+
+.statusbar-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1024px) {

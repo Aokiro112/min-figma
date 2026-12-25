@@ -52,17 +52,17 @@ export const App: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = React.useState<number>(() => {
     try {
       const w = Number(localStorage.getItem('minfigma:sidebarWidth'));
-      return w >= 196 && w <= 380 ? w : 244;
+      return w >= 200 && w <= 380 ? w : 240;
     } catch {
-      return 244;
+      return 240;
     }
   });
   const [inspectorWidth, setInspectorWidth] = React.useState<number>(() => {
     try {
       const w = Number(localStorage.getItem('minfigma:inspectorWidth'));
-      return w >= 220 && w <= 400 ? w : 284;
+      return w >= 240 && w <= 400 ? w : 260;
     } catch {
-      return 284;
+      return 260;
     }
   });
 
@@ -868,7 +868,7 @@ export const App: React.FC = () => {
   const hasClipboard = Boolean(clipboardBundle) || clipboardNodes.length > 0;
 
   return (
-    <div className="studio-shell">
+    <div className={`studio-shell${mode === 'dev' || inspectorTab === 'dev' ? ' dev-mode' : ''}`}>
       {showLeftChrome && (
         <NavRail
           activeTab={navTab}
@@ -928,6 +928,7 @@ export const App: React.FC = () => {
           <div style={{ width: sidebarWidth, display: 'flex', flexShrink: 0, minHeight: 0 }}>
             <LeftSidebar
               activeTab={navTab}
+              mode={mode}
               document={{ ...state.document, assets: assetsCache }}
               page={activePage}
               filePath={state.filePath}
@@ -1157,18 +1158,6 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <div className="canvas-hud-pill hide-compact" style={{ top: showRulers ? 28 : 10 }}>
-          <span>
-            X:{cursorWorld.x} Y:{cursorWorld.y}
-          </span>
-          {renderStats && (
-            <span>
-              · {renderStats.drawn}/{renderStats.total}
-            </span>
-          )}
-          {metrics && <span>· {metrics.rssMb} MB</span>}
-        </div>
-
         <BottomToolbar
           tool={tool}
           mode={mode}
@@ -1316,6 +1305,7 @@ export const App: React.FC = () => {
           menu={contextMenu}
           nodes={activePage.nodes}
           hasClipboard={hasClipboard}
+          showRulers={showRulers}
           onClose={() => setContextMenu(null)}
           onCopy={() => void handleCopy()}
           onPaste={() => void handlePaste()}
@@ -1350,6 +1340,8 @@ export const App: React.FC = () => {
             void dispatch({ type: 'REORDER_NODE', node_id, direction })
           }
           onCreateComponent={(node_id) => void dispatch({ type: 'CREATE_COMPONENT', node_id })}
+          onFitCanvas={handleFitCanvas}
+          onToggleRulers={() => setShowRulers((v) => !v)}
         />
       )}
 

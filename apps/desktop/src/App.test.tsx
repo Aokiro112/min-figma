@@ -149,19 +149,21 @@ describe('MIN-FIGMA Desktop Studio (UI3 Architecture)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Variables & Modes' }));
     fireEvent.click(screen.getByRole('button', { name: /Open Table/i }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Variables Manager' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'File, Pages & Layers (Alt+1)' }));
 
-    // Select node in layer tree -> Inspector updates -> Toggle Dev Mode in toolbar
+    // Select node in layer tree -> Inspector updates -> Open Color Picker -> Toggle Dev Mode in toolbar
     fireEvent.click(screen.getByText('Hero Frame'));
+    fireEvent.click(screen.getByRole('button', { name: /HEX color picker/i }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Color Picker' })).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: 'Dev Mode' }));
     await waitFor(() => expect(screen.getByText(/width: 390px;/)).toBeTruthy());
 
-    // Exit Dev Mode -> Switch to Prototype tab -> Launch Prototype Player
-    fireEvent.click(screen.getByRole('button', { name: 'Exit' }));
+    // Exit Dev Mode via toolbar tab -> Switch to Prototype tab -> Play Prototype
+    fireEvent.click(screen.getByRole('tab', { name: 'Dev Mode' }));
     const inspectorTablist = screen.getByRole('tablist', { name: 'Inspector Mode' });
     fireEvent.click(within(inspectorTablist).getByRole('tab', { name: 'Prototype' }));
-    fireEvent.click(screen.getByRole('button', { name: /Launch Prototype Player/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Play Prototype/i }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Prototype Player' })).toBeTruthy());
   });
 
@@ -201,7 +203,7 @@ describe('MIN-FIGMA Desktop Studio (UI3 Architecture)', () => {
     expect(screen.getByText(/Clean Canvas — Page 1/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'MIN-FIGMA Main Menu' }));
-    fireEvent.click(screen.getByText(/File Browser & Templates/i));
+    fireEvent.click(screen.getByText(/Back to files/i));
     await waitFor(() =>
       expect(screen.getByRole('dialog', { name: 'File Browser and Version History' })).toBeTruthy(),
     );
