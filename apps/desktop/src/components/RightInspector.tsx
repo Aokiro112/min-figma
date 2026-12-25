@@ -59,11 +59,13 @@ import {
   StudioNode,
   TextAutoResize,
   TextDecoration,
+  ToolKind,
 } from '../types/studio';
 import { ColorField, IconButton, NumberField, PanelSection } from './ui/Controls';
 
 interface RightInspectorProps {
   mode: StudioMode;
+  tool: ToolKind;
   inspectorTab: InspectorTab;
   onSetInspectorTab: (tab: InspectorTab) => void;
   onToggleDevMode: () => void;
@@ -97,10 +99,38 @@ interface RightInspectorProps {
   onExportTokens: () => void;
   onPlayPrototype: () => void;
   onPresentSlides: () => void;
+  onInsertPresetFrame: (name: string, w: number, h: number) => void;
 }
+
+const FRAME_PRESETS: Array<{ group: string; items: Array<{ name: string; w: number; h: number }> }> = [
+  {
+    group: 'Phone',
+    items: [
+      { name: 'iPhone 16', w: 393, h: 852 },
+      { name: 'iPhone 16 Pro Max', w: 440, h: 956 },
+      { name: 'Android Compact', w: 412, h: 915 },
+    ],
+  },
+  {
+    group: 'Tablet & Desktop',
+    items: [
+      { name: 'iPad Pro 11"', w: 834, h: 1194 },
+      { name: 'MacBook Air', w: 1280, h: 832 },
+      { name: 'Desktop', w: 1440, h: 1024 },
+    ],
+  },
+  {
+    group: 'Presentation & Social',
+    items: [
+      { name: 'Slide 16:9', w: 1920, h: 1080 },
+      { name: 'Instagram Post', w: 1080, h: 1080 },
+    ],
+  },
+];
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
   mode,
+  tool,
   inspectorTab,
   onSetInspectorTab,
   onToggleDevMode,
@@ -134,6 +164,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onExportTokens,
   onPlayPrototype,
   onPresentSlides,
+  onInsertPresetFrame,
 }) => {
   const [copied, setCopied] = React.useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = React.useState(false);
@@ -908,12 +939,39 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     );
   }
 
-  // EMPTY SELECTION -> PAGE SETTINGS, STYLES, VARIABLES
+  // EMPTY SELECTION -> FRAME PRESETS (when Frame tool active) + PAGE SETTINGS, STYLES, VARIABLES
   if (selectedNodes.length === 0) {
     return (
       <aside className="inspector" aria-label="Properties Inspector">
         {renderHeader()}
         <div className="panel-scroll">
+          {tool === 'frame' && (
+            <PanelSection title="Frame Presets">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {FRAME_PRESETS.map((grp) => (
+                  <div key={grp.group} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)' }}>
+                      {grp.group}
+                    </div>
+                    {grp.items.map((p) => (
+                      <button
+                        key={p.name}
+                        type="button"
+                        className="menu-item"
+                        style={{ padding: '4px 6px' }}
+                        onClick={() => onInsertPresetFrame(p.name, p.w, p.h)}
+                      >
+                        <span>{p.name}</span>
+                        <span className="menu-shortcut">
+                          {p.w} × {p.h}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </PanelSection>
+          )}
           <PanelSection title="Page">
             <ColorField
               label="BG"
@@ -1486,15 +1544,27 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         <PanelSection
           title="Layout"
           action={
-            <IconButton
-              active={Boolean(node.aspect_ratio_locked)}
-              title="Lock Aspect Ratio"
-              onClick={() =>
-                onPatchNode(node.id, { aspect_ratio_locked: !node.aspect_ratio_locked })
-              }
-            >
-              {node.aspect_ratio_locked ? <Lock size={11} /> : <Unlock size={11} />}
-            </IconButton>
+            <div style={{ display: 'flex', gap: 2 }}>
+              {isContainer && node.kind !== 'SECTION' && node.auto_layout.mode === 'NONE' && (
+                <IconButton
+                  title="Add Auto Layout (Shift+A)"
+                  onClick={() =>
+                    void onDispatch({ type: 'WRAP_IN_AUTO_LAYOUT', node_ids: [node.id] })
+                  }
+                >
+                  <Plus size={11} />
+                </IconButton>
+              )}
+              <IconButton
+                active={Boolean(node.aspect_ratio_locked)}
+                title="Lock Aspect Ratio"
+                onClick={() =>
+                  onPatchNode(node.id, { aspect_ratio_locked: !node.aspect_ratio_locked })
+                }
+              >
+                {node.aspect_ratio_locked ? <Lock size={11} /> : <Unlock size={11} />}
+              </IconButton>
+            </div>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1975,8 +2045,48 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
         {/* SECTION 4: TYPOGRAPHY */}
         {(node.kind === 'TEXT' || node.kind === 'STICKY_NOTE') && node.text_style && (
-          <PanelSection title="Typography">
+          <PanelSection
+            title="Typography"
+            action={
+              <IconButton
+                title="Save Text Style"
+                onClick={() =>
+                  void onDispatch({
+                    type: 'ADD_SHARED_STYLE',
+                    name: `${node.name} Text`,
+                    kind: { type: 'TEXT', style: node.text_style! },
+                  })
+                }
+              >
+                <Sparkles size={11} />
+              </IconButton>
+            }
+          >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {(document.styles ?? []).some((s) => s.kind.type === 'TEXT') && (
+                <select
+                  className="field-select"
+                  value={node.applied_styles?.text_style_id || ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void onDispatch({
+                        type: 'APPLY_SHARED_STYLE',
+                        node_id: node.id,
+                        style_id: e.target.value,
+                      });
+                    }
+                  }}
+                >
+                  <option value="">Apply Text Style...</option>
+                  {(document.styles ?? [])
+                    .filter((s) => s.kind.type === 'TEXT')
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Style: {s.name}
+                      </option>
+                    ))}
+                </select>
+              )}
               <select
                 className="field-select"
                 value={node.text_style.font_family}
@@ -2002,18 +2112,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     })
                   }
                 />
-                <NumberField
-                  label="WT"
-                  min={100}
-                  max={900}
-                  step={100}
+                <select
+                  className="field-select"
+                  aria-label="Font Weight"
                   value={node.text_style.font_weight}
-                  onChange={(wt) =>
+                  onChange={(e) =>
                     onPatchNode(node.id, {
-                      text_style: { ...node.text_style!, font_weight: wt },
+                      text_style: { ...node.text_style!, font_weight: Number(e.target.value) },
                     })
                   }
-                />
+                >
+                  <option value={300}>Light (300)</option>
+                  <option value={400}>Regular (400)</option>
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>SemiBold (600)</option>
+                  <option value={700}>Bold (700)</option>
+                  <option value={800}>ExtraBold (800)</option>
+                </select>
                 <NumberField
                   label="LH"
                   min={8}
@@ -2138,9 +2253,59 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           }
         >
           {node.fills.length === 0 ? (
-            <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>No fills applied.</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>No fills applied.</div>
+              {(document.styles ?? []).some((s) => s.kind.type === 'COLOR') && (
+                <select
+                  className="field-select"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void onDispatch({
+                        type: 'APPLY_SHARED_STYLE',
+                        node_id: node.id,
+                        style_id: e.target.value,
+                      });
+                    }
+                  }}
+                >
+                  <option value="">Apply Color Style...</option>
+                  {(document.styles ?? [])
+                    .filter((s) => s.kind.type === 'COLOR')
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Style: {s.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(document.styles ?? []).some((s) => s.kind.type === 'COLOR') && (
+                <select
+                  className="field-select"
+                  value={node.applied_styles?.fill_style_id || ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void onDispatch({
+                        type: 'APPLY_SHARED_STYLE',
+                        node_id: node.id,
+                        style_id: e.target.value,
+                      });
+                    }
+                  }}
+                >
+                  <option value="">Apply Color Style...</option>
+                  {(document.styles ?? [])
+                    .filter((s) => s.kind.type === 'COLOR')
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Style: {s.name}
+                      </option>
+                    ))}
+                </select>
+              )}
               {node.fills.map((fill, idx) => (
                 <div
                   key={idx}

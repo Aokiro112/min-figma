@@ -34,17 +34,38 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
   const activeFrame = activeFrameId ? page.nodes[activeFrameId] : null;
   const overlayFrame = overlayId ? page.nodes[overlayId] : null;
 
-  const resolveColor = (node: StudioNode): string => {
-    const f = node.fills[0];
-    if (!f || f.type !== 'SOLID') return 'transparent';
-    if (f.variable_id) {
-      for (const col of document.collections) {
-        const found = col.variables.find((v) => v.id === f.variable_id);
-        const val = found?.values_by_mode[col.active_mode_id];
-        if (val?.type === 'COLOR') return colorToHex(val.value);
+  const resolveBackground = (node: StudioNode): string => {
+    const f = node.fills.find((p) => p.visible !== false);
+    if (!f) return 'transparent';
+    if (f.type === 'SOLID') {
+      if (f.variable_id) {
+        for (const col of document.collections) {
+          const found = col.variables.find((v) => v.id === f.variable_id);
+          const val = found?.values_by_mode[col.active_mode_id];
+          if (val?.type === 'COLOR') return colorToHex(val.value);
+        }
+      }
+      return colorToHex(f.color);
+    }
+    if (f.type === 'LINEAR_GRADIENT') {
+      const stops = f.stops
+        .map((s) => `${colorToHex(s.color)} ${Math.round(s.offset * 100)}%`)
+        .join(', ');
+      return `linear-gradient(135deg, ${stops})`;
+    }
+    if (f.type === 'RADIAL_GRADIENT') {
+      const stops = f.stops
+        .map((s) => `${colorToHex(s.color)} ${Math.round(s.offset * 100)}%`)
+        .join(', ');
+      return `radial-gradient(circle, ${stops})`;
+    }
+    if (f.type === 'IMAGE') {
+      const asset = document.assets?.[f.asset_id];
+      if (asset) {
+        return `url("data:${asset.mime_type};base64,${asset.data_base64}") center / cover no-repeat`;
       }
     }
-    return colorToHex(f.color);
+    return 'transparent';
   };
 
   const runAction = (inter: StudioNode['interactions'][number]) => {
@@ -68,7 +89,18 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
 
   const renderNodeDom = (node: StudioNode, isRoot: boolean): React.ReactNode => {
     if (!node.visible) return null;
-    const bg = resolveColor(node);
+    const bg = resolveBackground(node);
+    const solidFill = node.fills[0]?.type === 'SOLID' ? colorToHex(node.fills[0].color) : '#F4F4F7';
+    const stroke = node.strokes.find((s) => s.visible);
+    const strokeCss =
+      stroke && stroke.paint.type === 'SOLID'
+        ? `${stroke.weight}px solid ${colorToHex(stroke.paint.color)}`
+        : undefined;
+    const shadow = node.effects.find((e) => e.visible && e.type === 'DROP_SHADOW');
+    const shadowCss =
+      shadow && shadow.type === 'DROP_SHADOW'
+        ? `${shadow.offset_x}px ${shadow.offset_y}px ${shadow.blur}px rgba(${Math.round(shadow.color.r * 255)}, ${Math.round(shadow.color.g * 255)}, ${Math.round(shadow.color.b * 255)}, ${shadow.color.a})`
+        : undefined;
     const clickInter = node.interactions.find((i) => i.trigger === 'ON_CLICK');
     const hoverInter = node.interactions.find((i) => i.trigger === 'ON_HOVER');
     return (
@@ -90,8 +122,13 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           width: node.width,
           height: node.height,
           background: node.kind === 'TEXT' || node.kind === 'VECTOR' ? 'transparent' : bg,
-          color: node.kind === 'TEXT' ? bg : 'inherit',
-          borderRadius: node.kind === 'ELLIPSE' ? '50%' : `${node.corner_radii.top_left}px`,
+          color: node.kind === 'TEXT' ? solidFill : 'inherit',
+          border: strokeCss,
+          boxShadow: shadowCss,
+          borderRadius:
+            node.kind === 'ELLIPSE'
+              ? '50%'
+              : `${node.corner_radii.top_left}px ${node.corner_radii.top_right}px ${node.corner_radii.bottom_right}px ${node.corner_radii.bottom_left}px`,
           opacity: node.opacity,
           overflow: node.clip_content ? 'hidden' : 'visible',
           cursor: clickInter ? 'pointer' : 'default',
@@ -100,6 +137,13 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           fontSize: node.text_style?.font_size,
           fontWeight: node.text_style?.font_weight,
           lineHeight: node.text_style ? `${node.text_style.line_height}px` : undefined,
+          letterSpacing: node.text_style?.letter_spacing,
+          textDecoration:
+            node.text_decoration === 'UNDERLINE'
+              ? 'underline'
+              : node.text_decoration === 'STRIKETHROUGH'
+                ? 'line-through'
+                : undefined,
           textAlign: node.text_style?.text_align.toLowerCase() as React.CSSProperties['textAlign'],
           transform: node.rotation_deg ? `rotate(${node.rotation_deg}deg)` : undefined,
           transition: 'all 220ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -115,7 +159,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           >
             <path
               d={vectorNetworkToSvgPath(node.vector_network)}
-              fill={bg}
+              fill={solidFill}
               stroke={
                 node.strokes[0]?.paint.type === 'SOLID'
                   ? colorToHex(node.strokes[0].paint.color)
@@ -176,7 +220,12 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
               borderRadius: device !== 'NONE' && device !== 'DESKTOP' ? 36 : 0,
               background: device !== 'NONE' && device !== 'DESKTOP' ? '#111218' : 'transparent',
               border: device !== 'NONE' && device !== 'DESKTOP' ? '3px solid #41424F' : 'none',
-              transform: animating && activeTransition === 'SLIDE_LEFT' ? 'translateX(8px)' : 'translateX(0)',
+              transform: `${
+                activeFrame.height > window.innerHeight - 130
+                  ? `scale(${Math.max(0.4, (window.innerHeight - 130) / activeFrame.height)}) `
+                  : ''
+              }${animating && activeTransition === 'SLIDE_LEFT' ? 'translateX(8px)' : 'translateX(0)'}`,
+              transformOrigin: 'center center',
               opacity: animating && activeTransition === 'DISSOLVE' ? 0.85 : 1,
               transition: 'transform 220ms ease, opacity 220ms ease',
             }}

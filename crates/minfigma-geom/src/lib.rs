@@ -434,7 +434,10 @@ fn dist_to_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 
     ((px - proj_x).powi(2) + (py - proj_y).powi(2)).sqrt()
 }
 
-/// Returns all visible unlocked nodes intersecting a marquee rectangle.
+/// Returns top-most unlocked visible nodes intersecting a marquee rectangle.
+/// If a parent container and its children both intersect, and the marquee is smaller than
+/// the parent container (i.e. dragging inside a frame), prefer selecting the children inside
+/// rather than double-selecting both parent and child.
 pub fn hit_test_marquee(page: &Page, marquee: Bounds) -> Vec<NodeId> {
     let transforms = compute_world_transforms(page);
     let mut hits = Vec::new();
@@ -445,11 +448,31 @@ pub fn hit_test_marquee(page: &Page, marquee: Bounds) -> Vec<NodeId> {
         if let Some(world) = transforms.get(id) {
             let b = node_world_bounds(node, *world);
             if b.intersects(&marquee) {
-                hits.push(id.clone());
+                let marquee_inside_container = !node.children.is_empty()
+                    && marquee.x >= b.x
+                    && marquee.y >= b.y
+                    && marquee.right() <= b.right()
+                    && marquee.bottom() <= b.bottom();
+                if !marquee_inside_container {
+                    hits.push(id.clone());
+                }
             }
         }
     }
-    hits
+    // Never return both an ancestor and its descendant in the same marquee selection
+    let hit_set: std::collections::HashSet<String> = hits.iter().cloned().collect();
+    hits.into_iter()
+        .filter(|id| {
+            let mut cur = page.nodes.get(id).and_then(|n| n.parent_id.as_deref());
+            while let Some(pid) = cur {
+                if hit_set.contains(pid) {
+                    return false;
+                }
+                cur = page.nodes.get(pid).and_then(|n| n.parent_id.as_deref());
+            }
+            true
+        })
+        .collect()
 }
 
 /// Generates polygon vertices in local coordinates [0..w, 0..h].

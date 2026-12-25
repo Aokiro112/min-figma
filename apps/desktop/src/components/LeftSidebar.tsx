@@ -45,6 +45,7 @@ interface LeftSidebarProps {
   activeTab: NavRailTab;
   document: StudioDocument;
   page: Page;
+  filePath: string | null;
   stats?: DocumentStats;
   dirty: boolean;
   canUndo: boolean;
@@ -111,6 +112,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTab,
   document,
   page,
+  filePath,
   stats,
   dirty,
   canUndo,
@@ -331,6 +333,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       ? `${stats.estimated_bytes} B`
       : `${(stats.estimated_bytes / 1024).toFixed(1)} KB`
     : '';
+  const saveStatusText = dirty
+    ? filePath
+      ? 'Unsaved changes'
+      : 'Unsaved draft'
+    : filePath
+      ? 'Saved locally'
+      : 'Draft (unsaved)';
+  const saveDotClass = dirty ? ' unsaved' : filePath ? '' : ' draft';
 
   return (
     <aside className="sidebar" aria-label={titleByTab[activeTab]}>
@@ -449,11 +459,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         <div className="sidebar-meta-row">
           <span
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            title={`${objectCount} objects across ${document.pages.length} page(s)${byteStr ? ` (${byteStr})` : ''}`}
+            title={`${filePath || 'Not saved to disk yet'} · ${objectCount} objects across ${document.pages.length} page(s)${byteStr ? ` (${byteStr})` : ''}`}
           >
-            <span className={`status-dot${dirty ? ' unsaved' : ''}`} />
+            <span className={`status-dot${saveDotClass}`} />
             <span>
-              {dirty ? 'Unsaved' : 'Saved'} · {objectCount} obj{byteStr ? ` · ${byteStr}` : ''}
+              {saveStatusText} · {objectCount} obj{byteStr ? ` · ${byteStr}` : ''}
             </span>
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>

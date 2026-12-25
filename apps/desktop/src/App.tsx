@@ -1,7 +1,7 @@
 import React from 'react';
 import { PanelLeftOpen } from 'lucide-react';
 import { BottomToolbar } from './components/BottomToolbar';
-import { CanvasStage, ViewportState } from './components/CanvasStage';
+import { CanvasStage, drawCommand, ViewportState } from './components/CanvasStage';
 import { ContextMenu, ContextMenuState } from './components/ContextMenu';
 import { FileBrowserModal } from './components/FileBrowserModal';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -189,7 +189,8 @@ export const App: React.FC = () => {
           t === 'GROUP_NODES' ||
           t === 'BOOLEAN_COMBINE' ||
           t === 'INSTANTIATE_COMPONENT' ||
-          t === 'CREATE_COMPONENT_SET'
+          t === 'CREATE_COMPONENT_SET' ||
+          t === 'WRAP_IN_AUTO_LAYOUT'
         ) {
           setSelectedIds(out.created_ids);
         }
@@ -414,9 +415,38 @@ export const App: React.FC = () => {
 
   const handleExportPng = React.useCallback(async () => {
     if (!bridge || !canvasElementRef.current) return;
+    if (selectedIds.length === 1 && activePage?.nodes[selectedIds[0]] && bridge.renderNodeScene) {
+      const targetNode = activePage.nodes[selectedIds[0]];
+      const nodeScene = await bridge.renderNodeScene(targetNode.id);
+      if (nodeScene && nodeScene.commands.length > 0) {
+        const off = document.createElement('canvas');
+        const scale = 2;
+        off.width = Math.max(2, Math.round(targetNode.width * scale));
+        off.height = Math.max(2, Math.round(targetNode.height * scale));
+        const octx = off.getContext('2d');
+        if (octx) {
+          const cmd0 = nodeScene.commands.find((c) => c.op === 'DRAW_NODE');
+          const ox = cmd0 && cmd0.op === 'DRAW_NODE' ? cmd0.x : targetNode.x;
+          const oy = cmd0 && cmd0.op === 'DRAW_NODE' ? cmd0.y : targetNode.y;
+          octx.scale(scale, scale);
+          octx.translate(-ox, -oy);
+          const imgMap = new Map<string, HTMLImageElement>();
+          for (const [id, entry] of Object.entries(assetsCache)) {
+            const img = new Image();
+            img.src = `data:${entry.mime_type};base64,${entry.data_base64}`;
+            imgMap.set(id, img);
+          }
+          for (const cmd of nodeScene.commands) {
+            drawCommand(octx, cmd, imgMap);
+          }
+          await bridge.exportPngDialog(off.toDataURL('image/png'));
+          return;
+        }
+      }
+    }
     const dataUrl = canvasElementRef.current.toDataURL('image/png');
     await bridge.exportPngDialog(dataUrl);
-  }, [bridge]);
+  }, [activePage, assetsCache, bridge, selectedIds]);
 
   const handleModeChange = React.useCallback(
     (nextMode: StudioMode) => {
@@ -597,6 +627,21 @@ export const App: React.FC = () => {
       if (e.shiftKey && key === 'r') {
         e.preventDefault();
         setShowRulers((v) => !v);
+        return;
+      }
+      if (e.shiftKey && key === 'a' && selectedIds.length > 0) {
+        e.preventDefault();
+        void dispatch({ type: 'WRAP_IN_AUTO_LAYOUT', node_ids: selectedIds });
+        return;
+      }
+      if (e.shiftKey && key === 'h' && selectedIds.length > 0) {
+        e.preventDefault();
+        void dispatch({ type: 'FLIP_NODES', node_ids: selectedIds, horizontal: true });
+        return;
+      }
+      if (e.shiftKey && key === 'v' && selectedIds.length > 0) {
+        e.preventDefault();
+        void dispatch({ type: 'FLIP_NODES', node_ids: selectedIds, horizontal: false });
         return;
       }
       if (mod && key === 'z') {
@@ -885,6 +930,7 @@ export const App: React.FC = () => {
               activeTab={navTab}
               document={{ ...state.document, assets: assetsCache }}
               page={activePage}
+              filePath={state.filePath}
               stats={state.stats}
               dirty={state.dirty}
               canUndo={canUndo}
@@ -1149,6 +1195,7 @@ export const App: React.FC = () => {
           <div style={{ width: inspectorWidth, display: 'flex', flexShrink: 0, minHeight: 0 }}>
             <RightInspector
               mode={mode}
+              tool={tool}
               inspectorTab={inspectorTab}
               onSetInspectorTab={(tab) => {
                 setInspectorTab(tab);
@@ -1197,6 +1244,68 @@ export const App: React.FC = () => {
               onExportTokens={() => void bridge?.exportTokensDialog()}
               onPlayPrototype={() => setPlayingPrototype(true)}
               onPresentSlides={() => setPresentingSlides(true)}
+              onInsertPresetFrame={(name, w, h) => {
+                void dispatch({
+                  type: 'CREATE_NODE',
+                  parent_id: null,
+                  node: {
+                    id: `node_${Math.random().toString(36).slice(2, 12)}`,
+                    name,
+                    kind: 'FRAME',
+                    parent_id: null,
+                    children: [],
+                    x: Math.round(viewport.x + 120),
+                    y: Math.round(viewport.y + 80),
+                    width: w,
+                    height: h,
+                    rotation_deg: 0,
+                    flip_x: false,
+                    flip_y: false,
+                    aspect_ratio_locked: false,
+                    visible: true,
+                    locked: false,
+                    opacity: 1,
+                    blend_mode: 'NORMAL',
+                    clip_content: true,
+                    fills: [{ type: 'SOLID', color: { r: 0.161, g: 0.165, b: 0.208, a: 1 }, visible: true }],
+                    strokes: [],
+                    effects: [],
+                    corner_radii: { top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0 },
+                    constraints: { horizontal: 'MIN', vertical: 'MIN' },
+                    auto_layout: {
+                      mode: 'NONE',
+                      padding_top: 16,
+                      padding_right: 16,
+                      padding_bottom: 16,
+                      padding_left: 16,
+                      item_spacing: 12,
+                      counter_axis_spacing: 12,
+                      primary_align: 'MIN',
+                      counter_align: 'MIN',
+                      primary_sizing: 'FIXED',
+                      counter_sizing: 'FIXED',
+                      wrap: false,
+                      grid_columns: 2,
+                    },
+                    child_layout: { sizing_horizontal: 'FIXED', sizing_vertical: 'FIXED', positioning: 'AUTO' },
+                    text: null,
+                    text_style: null,
+                    text_auto_resize: 'FIXED',
+                    text_decoration: 'NONE',
+                    image_scale_mode: 'FILL',
+                    vector_network: null,
+                    polygon_sides: 3,
+                    star_inner_ratio: 0.45,
+                    component_id: null,
+                    variant_properties: {},
+                    bound_variables: {},
+                    applied_styles: {},
+                    interactions: [],
+                    dev: { ready_for_dev: false, notes: '', links: [] },
+                  },
+                });
+                setTool('select');
+              }}
             />
           </div>
         </>
@@ -1222,6 +1331,9 @@ export const App: React.FC = () => {
             void dispatch({ type: 'GROUP_NODES', node_ids: contextMenu.targetIds, name: 'Group' })
           }
           onUngroup={(group_id) => void dispatch({ type: 'UNGROUP_NODE', group_id })}
+          onAddAutoLayout={() =>
+            void dispatch({ type: 'WRAP_IN_AUTO_LAYOUT', node_ids: contextMenu.targetIds })
+          }
           onRename={(id) => {
             setUiMinimized(false);
             setNavTab('layers');

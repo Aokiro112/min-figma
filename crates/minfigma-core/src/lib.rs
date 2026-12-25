@@ -211,6 +211,9 @@ pub enum Command {
         component_ids: Vec<NodeId>,
         name: Option<String>,
     },
+    WrapInAutoLayout {
+        node_ids: Vec<NodeId>,
+    },
     InstantiateComponent {
         component_id: NodeId,
         x: f64,
@@ -590,17 +593,20 @@ impl Engine {
 
                 {
                     let n = page.nodes.get_mut(&node_id).unwrap();
-                    apply_patch(n, patch);
+                    apply_patch(n, patch.clone());
                 }
 
-                let (new_w, new_h) = {
+                let (new_w, new_h, is_component) = {
                     let n = page.nodes.get(&node_id).unwrap();
-                    (n.width, n.height)
+                    (n.width, n.height, n.kind == NodeKind::Component)
                 };
                 if was_non_al && ((new_w - old_w).abs() > 1e-6 || (new_h - old_h).abs() > 1e-6) {
                     apply_constraints_on_parent_resize(page, &node_id, old_w, old_h, new_w, new_h);
                 }
                 run_auto_layout_for_page(page);
+                if is_component {
+                    propagate_component_to_instances(&mut self.document, &node_id);
+                }
             }
             Command::BatchUpdateNodes { updates, .. } => {
                 let page = self
@@ -972,6 +978,105 @@ impl Engine {
                     }
                 }
                 created_ids.push(set_id);
+            }
+            Command::WrapInAutoLayout { node_ids } => {
+                if node_ids.is_empty() {
+                    return Err("Select at least one layer to add Auto Layout".into());
+                }
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                if node_ids.len() == 1 {
+                    let mut converted = false;
+                    if let Some(n) = page.nodes.get_mut(&node_ids[0]) {
+                        if matches!(
+                            n.kind,
+                            NodeKind::Frame | NodeKind::Component | NodeKind::Instance
+                        ) && n.auto_layout.mode == AutoLayoutMode::None
+                        {
+                            n.auto_layout.mode = AutoLayoutMode::Vertical;
+                            if n.auto_layout.item_spacing == 0.0 {
+                                n.auto_layout.item_spacing = 12.0;
+                            }
+                            converted = true;
+                        }
+                    }
+                    if converted {
+                        run_auto_layout_for_page(page);
+                        created_ids.push(node_ids[0].clone());
+                        self.dirty = true;
+                        self.revision += 1;
+                        return Ok(self.outcome(created_ids));
+                    }
+                }
+                let transforms = compute_world_transforms(page);
+                let mut union_b: Option<Bounds> = None;
+                let mut xs = Vec::new();
+                let mut ys = Vec::new();
+                for nid in &node_ids {
+                    if let (Some(n), Some(t)) = (page.nodes.get(nid), transforms.get(nid)) {
+                        let b = node_world_bounds(n, *t);
+                        xs.push(b.x);
+                        ys.push(b.y);
+                        union_b = Some(match union_b {
+                            Some(prev) => prev.union(&b),
+                            None => b,
+                        });
+                    }
+                }
+                let b = union_b.ok_or_else(|| "No valid layers to wrap".to_string())?;
+                let span_x = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    - xs.iter().copied().fold(f64::INFINITY, f64::min);
+                let span_y = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    - ys.iter().copied().fold(f64::INFINITY, f64::min);
+                let mode = if span_x >= span_y && node_ids.len() > 1 {
+                    AutoLayoutMode::Horizontal
+                } else {
+                    AutoLayoutMode::Vertical
+                };
+
+                let first_parent = page.nodes.get(&node_ids[0]).and_then(|n| n.parent_id.clone());
+                let (px, py) = if let Some(pid) = first_parent.as_deref() {
+                    transforms
+                        .get(pid)
+                        .map(|t| {
+                            let tr = t.translation();
+                            (tr.x, tr.y)
+                        })
+                        .unwrap_or((0.0, 0.0))
+                } else {
+                    (0.0, 0.0)
+                };
+
+                let fid = new_id("frame");
+                let mut frame = Node::new(
+                    fid.clone(),
+                    "Frame",
+                    NodeKind::Frame,
+                    b.x - px,
+                    b.y - py,
+                    b.width.max(40.0),
+                    b.height.max(40.0),
+                );
+                frame.fills = vec![];
+                frame.auto_layout = AutoLayout {
+                    mode,
+                    padding_top: 12.0,
+                    padding_right: 12.0,
+                    padding_bottom: 12.0,
+                    padding_left: 12.0,
+                    item_spacing: 12.0,
+                    primary_sizing: minfigma_model::AxisSizing::Hug,
+                    counter_sizing: minfigma_model::AxisSizing::Hug,
+                    ..Default::default()
+                };
+                page.insert_node(frame, first_parent.as_deref());
+                for nid in &node_ids {
+                    let _ = reparent_node_in_page(page, nid, Some(&fid), None);
+                }
+                run_auto_layout_for_page(page);
+                created_ids.push(fid);
             }
             Command::InstantiateComponent { component_id, x, y } => {
                 let page = self
@@ -1586,6 +1691,44 @@ impl Engine {
         Some(out)
     }
 
+    pub fn render_node_scene(&self, node_id: &str) -> Option<RenderScene> {
+        let page = self.document.active_page()?;
+        let node = page.nodes.get(node_id)?;
+        let transforms = compute_world_transforms(page);
+        let t = transforms.get(node_id).copied()?;
+        let b = node_world_bounds(node, t);
+        let mut isolated = Page::new(page.id.clone(), page.name.clone());
+        isolated.background = Color::rgba(0.0, 0.0, 0.0, 0.0);
+        fn copy_for_render(src: &Page, nid: &str, parent_id: Option<&str>, dst: &mut Page) {
+            if let Some(n) = src.nodes.get(nid) {
+                let mut cloned = n.clone();
+                cloned.children = vec![];
+                dst.insert_node(cloned, parent_id);
+                for cid in &n.children {
+                    copy_for_render(src, cid, Some(nid), dst);
+                }
+            }
+        }
+        copy_for_render(page, node_id, None, &mut isolated);
+        let tr = t.translation();
+        if let Some(root) = isolated.nodes.get_mut(node_id) {
+            root.x = tr.x;
+            root.y = tr.y;
+            root.parent_id = None;
+        }
+        Some(compile_display_list(
+            &self.document,
+            &isolated,
+            Viewport {
+                x: b.x,
+                y: b.y,
+                width: b.width.max(1.0),
+                height: b.height.max(1.0),
+                zoom: 1.0,
+            },
+        ))
+    }
+
     pub fn hit_test_box(&self, x: f64, y: f64, width: f64, height: f64) -> Vec<NodeId> {
         let Some(page) = self.document.active_page() else {
             return vec![];
@@ -1614,7 +1757,21 @@ impl Engine {
             };
         };
         let transforms = compute_world_transforms(page);
-        let moving_bounds = Bounds::from_xywh(proposed_x, proposed_y, moving.width, moving.height);
+        let (parent_wx, parent_wy) = moving
+            .parent_id
+            .as_deref()
+            .and_then(|pid| transforms.get(pid))
+            .map(|t| {
+                let tr = t.translation();
+                (tr.x, tr.y)
+            })
+            .unwrap_or((0.0, 0.0));
+        let moving_bounds = Bounds::from_xywh(
+            parent_wx + proposed_x,
+            parent_wy + proposed_y,
+            moving.width,
+            moving.height,
+        );
         let mut candidates = Vec::new();
         for (id, node) in &page.nodes {
             if id == moving_node_id || !node.visible {
@@ -2121,6 +2278,44 @@ fn collect_subtree_nodes(page: &Page, root_id: &str, out: &mut Vec<Node>) {
     }
 }
 
+fn propagate_component_to_instances(doc: &mut Document, component_id: &str) {
+    let mut comp_opt: Option<Node> = None;
+    for p in &doc.pages {
+        if let Some(c) = p.nodes.get(component_id) {
+            comp_opt = Some(c.clone());
+            break;
+        }
+    }
+    let Some(comp) = comp_opt else {
+        return;
+    };
+    for p in &mut doc.pages {
+        let inst_ids: Vec<NodeId> = p
+            .nodes
+            .values()
+            .filter(|n| n.kind == NodeKind::Instance && n.component_id.as_deref() == Some(component_id))
+            .map(|n| n.id.clone())
+            .collect();
+        if inst_ids.is_empty() {
+            continue;
+        }
+        for iid in inst_ids {
+            if let Some(inst) = p.nodes.get_mut(&iid) {
+                inst.fills = comp.fills.clone();
+                inst.strokes = comp.strokes.clone();
+                inst.effects = comp.effects.clone();
+                inst.corner_radii = comp.corner_radii;
+                inst.opacity = comp.opacity;
+                inst.blend_mode = comp.blend_mode;
+                inst.clip_content = comp.clip_content;
+                inst.auto_layout = comp.auto_layout.clone();
+                inst.text_style = comp.text_style.clone();
+            }
+        }
+        run_auto_layout_for_page(p);
+    }
+}
+
 fn remove_node_recursive(page: &mut Page, node_id: &str) {
     let Some(node) = page.nodes.remove(node_id) else {
         return;
@@ -2504,5 +2699,49 @@ mod tests {
         }).unwrap();
         assert_eq!(eng.document.active_page().unwrap().nodes["c1"].width, 240.0);
         assert_eq!(eng.document.active_page().unwrap().nodes["c1"].corner_radii.top_left, 16.0);
+    }
+
+    #[test]
+    fn wrap_auto_layout_component_propagation_and_child_snap_work() {
+        let mut eng = Engine::new_blank("Layout & Comp");
+        let r1 = Node::new("r1".into(), "A", NodeKind::Rectangle, 100.0, 100.0, 80.0, 40.0);
+        let r2 = Node::new("r2".into(), "B", NodeKind::Rectangle, 200.0, 100.0, 80.0, 40.0);
+        eng.dispatch(Command::CreateNode { node: r1, parent_id: None }).unwrap();
+        eng.dispatch(Command::CreateNode { node: r2, parent_id: None }).unwrap();
+
+        // Shift+A wraps r1 & r2 into Horizontal Auto Layout frame
+        let al = eng.dispatch(Command::WrapInAutoLayout {
+            node_ids: vec!["r1".into(), "r2".into()],
+        }).unwrap();
+        let frame_id = al.created_ids[0].clone();
+        let frame = &eng.document.active_page().unwrap().nodes[&frame_id];
+        assert_eq!(frame.auto_layout.mode, AutoLayoutMode::Horizontal);
+        assert_eq!(frame.children.len(), 2);
+
+        // Snap test inside parent frame: child r2 proposed near r1's x (12.0) snaps to 12.0
+        let snap = eng.compute_snap("r2", 14.0, 12.0);
+        assert!((snap.dx - (-2.0)).abs() < 1e-6);
+
+        // Component propagation to instance
+        eng.dispatch(Command::CreateComponent { node_id: frame_id.clone() }).unwrap();
+        let inst_out = eng.dispatch(Command::InstantiateComponent {
+            component_id: frame_id.clone(),
+            x: 400.0,
+            y: 100.0,
+        }).unwrap();
+        let inst_id = inst_out.created_ids[0].clone();
+        eng.dispatch(Command::UpdateNode {
+            node_id: frame_id.clone(),
+            patch: NodePatch {
+                corner_radii: Some(CornerRadii::uniform(18.0)),
+                ..Default::default()
+            },
+            record_history: true,
+        }).unwrap();
+        assert_eq!(
+            eng.document.active_page().unwrap().nodes[&inst_id].corner_radii.top_left,
+            18.0
+        );
+        assert!(eng.render_node_scene(&inst_id).is_some());
     }
 }

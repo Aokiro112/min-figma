@@ -455,6 +455,7 @@ export interface MinFigmaBridge {
   computeSnap: (nodeId: string, x: number, y: number) => Promise<{ dx: number; dy: number; guides: SnapGuide[] }>;
   inspectNode: (nodeId: string) => Promise<DevInspection | null>;
   exportSvg: (pageId: string | null) => Promise<string>;
+  renderNodeScene?: (nodeId: string) => Promise<RenderScene | null>;
   exportTokens: () => Promise<string>;
   openDialog: () => Promise<StudioState | null>;
   openImageDialog: () => Promise<{ name: string; mimeType: string; dataBase64: string } | null>;

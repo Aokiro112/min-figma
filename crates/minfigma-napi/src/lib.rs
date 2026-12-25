@@ -254,6 +254,20 @@ impl NativeStudio {
     }
 
     #[napi]
+    pub fn render_node_scene_json(&self, node_id: String) -> Result<Option<String>> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        match eng.render_node_scene(&node_id) {
+            Some(scene) => Ok(Some(
+                serde_json::to_string(&scene).map_err(|e| Error::from_reason(e.to_string()))?,
+            )),
+            None => Ok(None),
+        }
+    }
+
+    #[napi]
     pub fn hit_test_box(&self, x: f64, y: f64, width: f64, height: f64) -> Result<Vec<String>> {
         let eng = self
             .engine

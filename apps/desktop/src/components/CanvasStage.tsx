@@ -1138,7 +1138,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
       const movableIds = nextSelection.filter((id) => {
         const n = page.nodes[id];
-        return Boolean(n && !n.locked);
+        if (!n || n.locked) return false;
+        let pid = n.parent_id;
+        while (pid) {
+          if (nextSelection.includes(pid)) return false;
+          pid = page.nodes[pid]?.parent_id ?? null;
+        }
+        return true;
       });
       if (node && movableIds.length > 0) {
         await onCheckpoint();
@@ -1614,6 +1620,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         node.connector_end_id = endSnapId && endSnapId !== d.startSnapId ? endSnapId : null;
       }
       await onDispatch({ type: 'CREATE_NODE', node, parent_id: parentId });
+      if (kind === 'TEXT') {
+        setEditingTextId(node.id);
+        setEditingTextVal(node.text || '');
+      }
       onToolComplete();
     }
   };
@@ -1707,9 +1717,38 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
       )}
 
-      {editingVectorId && (
+      {editingVectorId && page.nodes[editingVectorId]?.vector_network && (
         <div className="canvas-banner">
           <span>Vector Edit Mode: Drag vertices or Bezier tangent handles.</span>
+          <button
+            type="button"
+            className="icon-btn subtle"
+            onClick={() => {
+              const vnNode = page.nodes[editingVectorId];
+              const net = vnNode?.vector_network;
+              if (!net || net.vertices.length < 3) return;
+              const isClosed = net.regions.length > 0;
+              const nextSegs = [...net.segments];
+              let nextRegions = net.regions;
+              if (isClosed) {
+                nextRegions = [];
+              } else {
+                const lastIdx = net.vertices.length - 1;
+                if (!nextSegs.some((s) => (s.start === lastIdx && s.end === 0) || (s.start === 0 && s.end === lastIdx))) {
+                  nextSegs.push({ start: lastIdx, end: 0, tangent_start: [0, 0], tangent_end: [0, 0] });
+                }
+                nextRegions = [{ loops: [net.vertices.map((_, i) => i)], winding_rule: 'NON_ZERO' }];
+              }
+              void onDispatch({
+                type: 'UPDATE_NODE',
+                node_id: editingVectorId,
+                patch: { vector_network: { ...net, segments: nextSegs, regions: nextRegions } },
+                record_history: true,
+              });
+            }}
+          >
+            {page.nodes[editingVectorId].vector_network!.regions.length > 0 ? 'Open Path' : 'Close Path'}
+          </button>
           <button type="button" className="icon-btn primary" onClick={() => setEditingVectorId(null)}>
             Done
           </button>
@@ -2182,7 +2221,7 @@ function blendModeToCanvasOp(mode?: BlendMode): GlobalCompositeOperation {
   }
 }
 
-function drawCommand(
+export function drawCommand(
   ctx: CanvasRenderingContext2D,
   cmd: RenderCommand,
   imageCache: Map<string, HTMLImageElement>,
@@ -2257,6 +2296,9 @@ function drawCommand(
     const fill = cmd.fills[0];
     ctx.fillStyle = fill ? paintToCanvasStyle(ctx, fill, cmd.width, cmd.height) : '#F4F4F7';
     ctx.font = `${ts.font_weight} ${ts.font_size}px "${ts.font_family}", sans-serif`;
+    if ('letterSpacing' in ctx) {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${ts.letter_spacing}px`;
+    }
     ctx.textBaseline = 'top';
     drawWrappedText(
       ctx,

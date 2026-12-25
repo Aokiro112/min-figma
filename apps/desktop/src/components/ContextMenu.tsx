@@ -18,6 +18,7 @@ interface ContextMenuProps {
   onDelete: () => void;
   onGroup: () => void;
   onUngroup: (groupId: string) => void;
+  onAddAutoLayout: () => void;
   onRename: (nodeId: string) => void;
   onToggleLock: (nodeId: string, locked: boolean) => void;
   onToggleVisible: (nodeId: string, visible: boolean) => void;
@@ -36,6 +37,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onDelete,
   onGroup,
   onUngroup,
+  onAddAutoLayout,
   onRename,
   onToggleLock,
   onToggleVisible,
@@ -124,6 +126,17 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <span className="menu-shortcut">Ctrl+Shift+G</span>
             </button>
           )}
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              onAddAutoLayout();
+              onClose();
+            }}
+          >
+            <span>Add Auto Layout</span>
+            <span className="menu-shortcut">Shift+A</span>
+          </button>
           {single && (
             <>
               <button

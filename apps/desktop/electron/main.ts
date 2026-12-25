@@ -27,6 +27,7 @@ interface NativeStudioInstance {
   inspectNodeJson(nodeId: string): string | null;
   exportSvg(pageId: string | null): string;
   exportNodeSvg(nodeId: string): string | null;
+  renderNodeSceneJson(nodeId: string): string | null;
   exportTokensJson(): string;
   validatePluginManifestJson(raw: string): string;
 }
@@ -357,6 +358,10 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('studio:exportSvg', (_e, pageId: string | null) => studio.exportSvg(pageId));
+  ipcMain.handle('studio:renderNodeScene', (_e, nodeId: string) => {
+    const res = studio.renderNodeSceneJson(nodeId);
+    return res ? JSON.parse(res) : null;
+  });
   ipcMain.handle('studio:exportTokens', () => studio.exportTokensJson());
 
   ipcMain.handle('studio:openDialog', async () => {

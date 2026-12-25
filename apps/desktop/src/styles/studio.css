@@ -291,6 +291,10 @@ textarea:focus-visible {
   background: var(--warning);
 }
 
+.status-dot.draft {
+  background: var(--text-muted);
+}
+
 /* UI3 Right Sidebar Header (Collaboration / Share + Design/Prototype + Zoom) */
 .inspector-top-row {
   display: flex;

@@ -32,6 +32,7 @@ export const studioBridge = {
     ipcRenderer.invoke('studio:computeSnap', nodeId, x, y),
   inspectNode: (nodeId: string) => ipcRenderer.invoke('studio:inspectNode', nodeId),
   exportSvg: (pageId: string | null) => ipcRenderer.invoke('studio:exportSvg', pageId),
+  renderNodeScene: (nodeId: string) => ipcRenderer.invoke('studio:renderNodeScene', nodeId),
   exportTokens: () => ipcRenderer.invoke('studio:exportTokens'),
   openDialog: () => ipcRenderer.invoke('studio:openDialog'),
   openImageDialog: () => ipcRenderer.invoke('studio:openImageDialog'),
