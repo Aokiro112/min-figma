@@ -1,0 +1,19 @@
+[package]
+name = "minfigma-napi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+minfigma-model = { path = "../minfigma-model" }
+minfigma-core = { path = "../minfigma-core" }
+minfigma-render = { path = "../minfigma-render" }
+napi.workspace = true
+napi-derive.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+napi-build.workspace = true

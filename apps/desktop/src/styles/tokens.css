@@ -1,0 +1,83 @@
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+
+  --topbar-height: 44px;
+  --sidebar-width: 248px;
+  --inspector-width: 284px;
+}
+
+/* Warm Obsidian & Coffee Bean Dark Theme (Default) */
+[data-theme='dark'] {
+  --bg-app: #080705;
+  --bg-canvas: #110f0d;
+  --bg-panel: #161310;
+  --bg-toolbar: #120f0d;
+  --bg-elevated: #201b16;
+  --bg-input: #14110e;
+  --bg-hover: #29221c;
+  --bg-coffee: #362023;
+  --bg-bronze: #392a16;
+
+  --border-subtle: #2a231d;
+  --border-strong: #41352b;
+
+  --text-primary: #f3ede6;
+  --text-secondary: #b5aaa0;
+  --text-muted: #7a7067;
+
+  --accent-primary: #d99b52;
+  --accent-primary-ink: #080705;
+  --accent-selection: #4a90e2;
+  --accent-selection-soft: rgba(74, 144, 226, 0.16);
+  --accent-component: #a77bca;
+  --accent-component-soft: rgba(167, 123, 202, 0.16);
+  --accent-guide: #e86f93;
+
+  --status-success: #4caf7d;
+  --status-warning: #e0a44b;
+  --status-error: #e05a5a;
+}
+
+/* Warm Parchment & Ink Light Theme */
+[data-theme='light'] {
+  --bg-app: #f6f3ee;
+  --bg-canvas: #eae4dc;
+  --bg-panel: #fcfaf7;
+  --bg-toolbar: #f8f5ef;
+  --bg-elevated: #efe9df;
+  --bg-input: #ffffff;
+  --bg-hover: #e6dfd5;
+  --bg-coffee: #f1e3e5;
+  --bg-bronze: #efe6d8;
+
+  --border-subtle: #ddd5c9;
+  --border-strong: #c4b9aa;
+
+  --text-primary: #231c07;
+  --text-secondary: #5e5346;
+  --text-muted: #8d8274;
+
+  --accent-primary: #8a5422;
+  --accent-primary-ink: #fcfaf7;
+  --accent-selection: #2b6fd6;
+  --accent-selection-soft: rgba(43, 111, 214, 0.14);
+  --accent-component: #7c49a8;
+  --accent-component-soft: rgba(124, 73, 168, 0.14);
+  --accent-guide: #d93b68;
+
+  --status-success: #2a8556;
+  --status-warning: #b5771e;
+  --status-error: #c73c3c;
+}

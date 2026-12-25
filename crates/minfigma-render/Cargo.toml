@@ -1,0 +1,11 @@
+[package]
+name = "minfigma-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+minfigma-model = { path = "../minfigma-model" }
+minfigma-geom = { path = "../minfigma-geom" }
+kurbo.workspace = true
+serde.workspace = true

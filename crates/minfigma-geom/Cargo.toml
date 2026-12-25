@@ -1,0 +1,10 @@
+[package]
+name = "minfigma-geom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+minfigma-model = { path = "../minfigma-model" }
+kurbo.workspace = true
+i_overlay.workspace = true

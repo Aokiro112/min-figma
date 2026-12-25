@@ -1,0 +1,21 @@
+{
+  "name": "min-figma",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MIN-FIGMA — Open-source clean-room design, prototyping, and handoff platform",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/desktop",
+    "apps/landing"
+  ],
+  "scripts": {
+    "build:native": "node scripts/build-native.mjs",
+    "build:cli": "cargo build --release -p minfigma-cli",
+    "build:desktop": "npm run build --workspace=@min-figma/desktop",
+    "build:landing": "npm run build --workspace=@min-figma/landing",
+    "build:all": "npm run build:native && npm run build:cli && npm run build:desktop && npm run build:landing",
+    "test": "npm test --workspace=@min-figma/desktop && npm test --workspace=@min-figma/landing",
+    "typecheck": "npm run typecheck --workspace=@min-figma/desktop && npm run typecheck --workspace=@min-figma/landing",
+    "start": "cargo run -p minfigma-cli"
+  }
+}
