@@ -376,27 +376,13 @@ textarea:focus-visible {
   background: var(--text-muted);
 }
 
-/* UI3 Right Sidebar Header (Collab / Play / Share + Design/Prototype + Zoom) */
+/* UI3 Right Sidebar Header (Play / Share + Design/Prototype + Zoom) */
 .inspector-top-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 10px 12px 6px;
   gap: 6px;
-  flex-shrink: 0;
-}
-
-.workspace-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #f2c94c;
-  color: #1e1e1e;
-  font-size: 11px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
 }
 

@@ -286,14 +286,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const renderHeader = () => (
     <>
       <div className="inspector-top-row">
-        <div
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-          title="100% local-first workspace"
-        >
-          <span className="workspace-avatar">L</span>
-          <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
-        </div>
-
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }}>
           {mode === 'slides' ? (
             <IconButton title="Present Slide Deck" onClick={onPresentSlides}>
