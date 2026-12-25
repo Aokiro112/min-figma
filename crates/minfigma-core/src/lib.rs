@@ -3,14 +3,17 @@ pub mod mcp;
 
 use minfigma_geom::{
     AlignOp, BooleanOp, Bounds, DistributeOp, SnapGuide, boolean_nodes, compute_snap_guides,
-    compute_world_transforms, hit_test_marquee, hit_test_point, node_to_bezpath, node_world_bounds,
+    compute_world_transforms, find_drop_container, hit_test_marquee, hit_test_point_ex,
+    node_to_bezpath, node_world_bounds,
 };
 use minfigma_layout::{apply_constraints_on_parent_resize, run_auto_layout_for_page};
 use minfigma_model::{
-    AssetEntry, AutoLayout, AutoLayoutMode, ChildLayoutProps, Color, CommentMessage, CommentThread,
-    Constraints, CornerRadii, DevAnnotation, Document, DocumentError, Effect, Interaction, Node,
-    NodeId, NodeKind, Page, Paint, Stroke, TextStyle, Variable, VariableValue, VectorNetwork,
-    migrate_and_parse_document, new_id, validate_document,
+    AppliedStyles, AssetEntry, AutoLayout, AutoLayoutMode, BlendMode, ChildLayoutProps, Color,
+    CommentMessage, CommentThread, Constraints, CornerRadii, DevAnnotation, Document,
+    DocumentError, DocumentVersion, Effect, ImageScaleMode, Interaction, Node, NodeId, NodeKind,
+    Page, Paint, PrototypeSettings, SharedStyle, SharedStyleKind, Stroke, TextAutoResize,
+    TextDecoration, TextStyle, Variable, VariableCollection, VariableMode, VariableValue,
+    VectorNetwork, migrate_and_parse_document, new_id, validate_document,
 };
 use minfigma_render::{RenderScene, Viewport, compile_display_list};
 use serde::{Deserialize, Serialize};
@@ -28,9 +31,13 @@ pub struct NodePatch {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub rotation_deg: Option<f64>,
+    pub flip_x: Option<bool>,
+    pub flip_y: Option<bool>,
+    pub aspect_ratio_locked: Option<bool>,
     pub visible: Option<bool>,
     pub locked: Option<bool>,
     pub opacity: Option<f64>,
+    pub blend_mode: Option<BlendMode>,
     pub clip_content: Option<bool>,
     pub corner_radii: Option<CornerRadii>,
     pub fills: Option<Vec<Paint>>,
@@ -41,11 +48,19 @@ pub struct NodePatch {
     pub child_layout: Option<ChildLayoutProps>,
     pub text: Option<String>,
     pub text_style: Option<TextStyle>,
+    pub text_auto_resize: Option<TextAutoResize>,
+    pub text_decoration: Option<TextDecoration>,
+    pub image_scale_mode: Option<ImageScaleMode>,
     pub vector_network: Option<VectorNetwork>,
     pub polygon_sides: Option<u32>,
     pub star_inner_ratio: Option<f64>,
+    pub variant_properties: Option<BTreeMap<String, String>>,
+    pub bound_variables: Option<BTreeMap<String, String>>,
+    pub applied_styles: Option<AppliedStyles>,
     pub interactions: Option<Vec<Interaction>>,
     pub dev: Option<DevAnnotation>,
+    pub connector_start_id: Option<Option<NodeId>>,
+    pub connector_end_id: Option<Option<NodeId>>,
     pub presenter_notes: Option<String>,
 }
 
@@ -131,6 +146,11 @@ pub enum Command {
         #[serde(default = "default_true")]
         record_history: bool,
     },
+    BatchUpdateNodes {
+        updates: Vec<(NodeId, NodePatch)>,
+        #[serde(default = "default_true")]
+        record_history: bool,
+    },
     DeleteNodes {
         node_ids: Vec<NodeId>,
     },
@@ -138,6 +158,11 @@ pub enum Command {
         node_ids: Vec<NodeId>,
     },
     ReparentNode {
+        node_id: NodeId,
+        new_parent_id: Option<NodeId>,
+        index: Option<usize>,
+    },
+    ReparentKeepingWorld {
         node_id: NodeId,
         new_parent_id: Option<NodeId>,
         index: Option<usize>,
@@ -161,12 +186,30 @@ pub enum Command {
         node_ids: Vec<NodeId>,
         align: AlignOpDto,
     },
+    AlignToParent {
+        node_id: NodeId,
+        align: AlignOpDto,
+    },
     DistributeNodes {
         node_ids: Vec<NodeId>,
         axis: DistributeOpDto,
     },
+    FlipNodes {
+        node_ids: Vec<NodeId>,
+        horizontal: bool,
+    },
+    ScaleNodes {
+        node_ids: Vec<NodeId>,
+        scale: f64,
+        anchor_x: f64,
+        anchor_y: f64,
+    },
     CreateComponent {
         node_id: NodeId,
+    },
+    CreateComponentSet {
+        component_ids: Vec<NodeId>,
+        name: Option<String>,
     },
     InstantiateComponent {
         component_id: NodeId,
@@ -176,6 +219,12 @@ pub enum Command {
     SwapInstance {
         instance_id: NodeId,
         component_id: NodeId,
+    },
+    DetachInstance {
+        instance_id: NodeId,
+    },
+    ResetInstanceOverrides {
+        instance_id: NodeId,
     },
     AddPage {
         name: String,
@@ -193,6 +242,32 @@ pub enum Command {
     SetPageBackground {
         color: Color,
     },
+    SetPagePrototypeSettings {
+        settings: PrototypeSettings,
+    },
+    AddVariableCollection {
+        name: String,
+    },
+    RenameVariableCollection {
+        collection_id: String,
+        name: String,
+    },
+    DeleteVariableCollection {
+        collection_id: String,
+    },
+    AddVariableMode {
+        collection_id: String,
+        name: String,
+    },
+    RenameVariableMode {
+        collection_id: String,
+        mode_id: String,
+        name: String,
+    },
+    DeleteVariableMode {
+        collection_id: String,
+        mode_id: String,
+    },
     SetVariableMode {
         collection_id: String,
         mode_id: String,
@@ -201,6 +276,11 @@ pub enum Command {
         collection_id: String,
         name: String,
         value: VariableValue,
+    },
+    RenameVariable {
+        collection_id: String,
+        variable_id: String,
+        name: String,
     },
     SetVariableValue {
         collection_id: String,
@@ -211,6 +291,27 @@ pub enum Command {
     DeleteVariable {
         collection_id: String,
         variable_id: String,
+    },
+    AddSharedStyle {
+        name: String,
+        kind: SharedStyleKind,
+    },
+    DeleteSharedStyle {
+        style_id: String,
+    },
+    ApplySharedStyle {
+        node_id: NodeId,
+        style_id: String,
+    },
+    CreateVersionSnapshot {
+        label: String,
+        created_at: String,
+    },
+    RestoreVersionSnapshot {
+        version_id: String,
+    },
+    DeleteVersionSnapshot {
+        version_id: String,
     },
     AddAsset {
         entry: AssetEntry,
@@ -235,6 +336,14 @@ pub enum Command {
     RenameDocument {
         name: String,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentStats {
+    pub total_nodes: usize,
+    pub active_page_nodes: usize,
+    pub page_count: usize,
+    pub estimated_bytes: usize,
 }
 
 fn default_true() -> bool {
@@ -434,6 +543,7 @@ impl Engine {
     pub fn dispatch(&mut self, cmd: Command) -> Result<CommandOutcome, String> {
         let record = match &cmd {
             Command::UpdateNode { record_history, .. } => *record_history,
+            Command::BatchUpdateNodes { record_history, .. } => *record_history,
             Command::SetActivePage { .. } => false,
             _ => true,
         };
@@ -492,6 +602,30 @@ impl Engine {
                 }
                 run_auto_layout_for_page(page);
             }
+            Command::BatchUpdateNodes { updates, .. } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                for (node_id, patch) in updates {
+                    if let Some(n) = page.nodes.get_mut(&node_id) {
+                        let old_w = n.width;
+                        let old_h = n.height;
+                        let was_non_al = n.auto_layout.mode == AutoLayoutMode::None;
+                        apply_patch(n, patch);
+                        let new_w = n.width;
+                        let new_h = n.height;
+                        if was_non_al
+                            && ((new_w - old_w).abs() > 1e-6 || (new_h - old_h).abs() > 1e-6)
+                        {
+                            apply_constraints_on_parent_resize(
+                                page, &node_id, old_w, old_h, new_w, new_h,
+                            );
+                        }
+                    }
+                }
+                run_auto_layout_for_page(page);
+            }
             Command::DeleteNodes { node_ids } => {
                 let page = self
                     .document
@@ -524,6 +658,38 @@ impl Engine {
                     .active_page_mut()
                     .ok_or_else(|| "Active page missing".to_string())?;
                 reparent_node_in_page(page, &node_id, new_parent_id.as_deref(), index)?;
+                run_auto_layout_for_page(page);
+            }
+            Command::ReparentKeepingWorld {
+                node_id,
+                new_parent_id,
+                index,
+            } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let transforms = compute_world_transforms(page);
+                let old_world = transforms.get(&node_id).copied();
+                reparent_node_in_page(page, &node_id, new_parent_id.as_deref(), index)?;
+                if let Some(ow) = old_world {
+                    let tr = ow.translation();
+                    let (px, py) = if let Some(npid) = new_parent_id.as_deref() {
+                        transforms
+                            .get(npid)
+                            .map(|pt| {
+                                let ptr = pt.translation();
+                                (ptr.x, ptr.y)
+                            })
+                            .unwrap_or((0.0, 0.0))
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    if let Some(n) = page.nodes.get_mut(&node_id) {
+                        n.x = ((tr.x - px) * 10.0).round() / 10.0;
+                        n.y = ((tr.y - py) * 10.0).round() / 10.0;
+                    }
+                }
                 run_auto_layout_for_page(page);
             }
             Command::ReorderNode { node_id, direction } => {
@@ -648,6 +814,28 @@ impl Engine {
                     .ok_or_else(|| "Active page missing".to_string())?;
                 align_nodes_in_page(page, &node_ids, align.into());
             }
+            Command::AlignToParent { node_id, align } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                if let Some(node) = page.nodes.get(&node_id).cloned() {
+                    if let Some(pid) = node.parent_id.as_deref() {
+                        if let Some(parent) = page.nodes.get(pid).cloned() {
+                            if let Some(n) = page.nodes.get_mut(&node_id) {
+                                match AlignOp::from(align) {
+                                    AlignOp::Left => n.x = 0.0,
+                                    AlignOp::CenterH => n.x = (parent.width - n.width) * 0.5,
+                                    AlignOp::Right => n.x = parent.width - n.width,
+                                    AlignOp::Top => n.y = 0.0,
+                                    AlignOp::CenterV => n.y = (parent.height - n.height) * 0.5,
+                                    AlignOp::Bottom => n.y = parent.height - n.height,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Command::DistributeNodes { node_ids, axis } => {
                 if node_ids.len() < 3 {
                     return Ok(self.outcome(vec![]));
@@ -657,6 +845,70 @@ impl Engine {
                     .active_page_mut()
                     .ok_or_else(|| "Active page missing".to_string())?;
                 distribute_nodes_in_page(page, &node_ids, axis.into());
+            }
+            Command::FlipNodes {
+                node_ids,
+                horizontal,
+            } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                for nid in node_ids {
+                    if let Some(n) = page.nodes.get_mut(&nid) {
+                        if horizontal {
+                            n.flip_x = !n.flip_x;
+                        } else {
+                            n.flip_y = !n.flip_y;
+                        }
+                    }
+                }
+            }
+            Command::ScaleNodes {
+                node_ids,
+                scale,
+                anchor_x,
+                anchor_y,
+            } => {
+                let s = scale.clamp(0.05, 50.0);
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let mut stack = node_ids;
+                let mut visited = Vec::new();
+                while let Some(nid) = stack.pop() {
+                    if visited.contains(&nid) {
+                        continue;
+                    }
+                    visited.push(nid.clone());
+                    if let Some(n) = page.nodes.get_mut(&nid) {
+                        if n.parent_id.is_none() {
+                            n.x = anchor_x + (n.x - anchor_x) * s;
+                            n.y = anchor_y + (n.y - anchor_y) * s;
+                        } else {
+                            n.x *= s;
+                            n.y *= s;
+                        }
+                        n.width = (n.width * s).max(1.0);
+                        n.height = (n.height * s).max(1.0);
+                        n.corner_radii = CornerRadii {
+                            top_left: n.corner_radii.top_left * s,
+                            top_right: n.corner_radii.top_right * s,
+                            bottom_right: n.corner_radii.bottom_right * s,
+                            bottom_left: n.corner_radii.bottom_left * s,
+                        };
+                        for st in &mut n.strokes {
+                            st.weight = (st.weight * s).max(0.25);
+                        }
+                        if let Some(ts) = &mut n.text_style {
+                            ts.font_size = (ts.font_size * s).max(4.0);
+                            ts.line_height = (ts.line_height * s).max(4.0);
+                        }
+                        stack.extend(n.children.clone());
+                    }
+                }
+                run_auto_layout_for_page(page);
             }
             Command::CreateComponent { node_id } => {
                 let page = self
@@ -669,6 +921,57 @@ impl Engine {
                     .ok_or_else(|| "Node not found".to_string())?;
                 n.kind = NodeKind::Component;
                 created_ids.push(n.id.clone());
+            }
+            Command::CreateComponentSet {
+                component_ids,
+                name,
+            } => {
+                if component_ids.len() < 2 {
+                    return Err("Select at least 2 components to combine as variants".into());
+                }
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let transforms = compute_world_transforms(page);
+                let mut union_b: Option<Bounds> = None;
+                for cid in &component_ids {
+                    if let (Some(n), Some(t)) = (page.nodes.get(cid), transforms.get(cid)) {
+                        let b = node_world_bounds(n, *t);
+                        union_b = Some(match union_b {
+                            Some(prev) => prev.union(&b),
+                            None => b,
+                        });
+                    }
+                }
+                let b = union_b.ok_or_else(|| "No valid components selected".to_string())?;
+                let set_id = new_id("cset");
+                let set_node = Node::new(
+                    set_id.clone(),
+                    name.unwrap_or_else(|| "Component Set".to_string()),
+                    NodeKind::ComponentSet,
+                    b.x - 16.0,
+                    b.y - 16.0,
+                    b.width + 32.0,
+                    b.height + 32.0,
+                );
+                page.insert_node(set_node, None);
+                for (idx, cid) in component_ids.iter().enumerate() {
+                    if let Some(c) = page.nodes.get_mut(cid) {
+                        c.kind = NodeKind::Component;
+                        if c.variant_properties.is_empty() {
+                            c.variant_properties
+                                .insert("Variant".to_string(), format!("Option {}", idx + 1));
+                        }
+                    }
+                    let _ = reparent_node_in_page(page, cid, Some(&set_id), None);
+                    if let (Some(c), Some(t)) = (page.nodes.get_mut(cid), transforms.get(cid)) {
+                        let tr = t.translation();
+                        c.x = tr.x - (b.x - 16.0);
+                        c.y = tr.y - (b.y - 16.0);
+                    }
+                }
+                created_ids.push(set_id);
             }
             Command::InstantiateComponent { component_id, x, y } => {
                 let page = self
@@ -712,7 +1015,48 @@ impl Engine {
                 inst.strokes = comp.strokes;
                 inst.corner_radii = comp.corner_radii;
                 inst.effects = comp.effects;
+                inst.variant_properties = comp.variant_properties;
                 inst.name = format!("{} Instance", comp.name);
+            }
+            Command::DetachInstance { instance_id } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let inst = page
+                    .nodes
+                    .get_mut(&instance_id)
+                    .ok_or_else(|| "Instance not found".to_string())?;
+                inst.kind = NodeKind::Frame;
+                inst.component_id = None;
+            }
+            Command::ResetInstanceOverrides { instance_id } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let comp_id = page
+                    .nodes
+                    .get(&instance_id)
+                    .and_then(|n| n.component_id.clone())
+                    .ok_or_else(|| "Instance has no main component".to_string())?;
+                let comp = page
+                    .nodes
+                    .get(&comp_id)
+                    .cloned()
+                    .ok_or_else(|| "Main component missing".to_string())?;
+                if let Some(inst) = page.nodes.get_mut(&instance_id) {
+                    inst.width = comp.width;
+                    inst.height = comp.height;
+                    inst.fills = comp.fills;
+                    inst.strokes = comp.strokes;
+                    inst.corner_radii = comp.corner_radii;
+                    inst.effects = comp.effects;
+                    inst.opacity = comp.opacity;
+                    inst.text = comp.text;
+                    inst.text_style = comp.text_style;
+                    inst.auto_layout = comp.auto_layout;
+                }
             }
             Command::AddPage { name } => {
                 let pid = new_id("page");
@@ -750,6 +1094,105 @@ impl Engine {
                     .active_page_mut()
                     .ok_or_else(|| "Active page missing".to_string())?;
                 page.background = color;
+            }
+            Command::SetPagePrototypeSettings { settings } => {
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                page.prototype_settings = settings;
+            }
+            Command::AddVariableCollection { name } => {
+                let cid = new_id("col");
+                let mid = new_id("mode");
+                self.document.collections.push(VariableCollection {
+                    id: cid.clone(),
+                    name,
+                    modes: vec![VariableMode {
+                        id: mid.clone(),
+                        name: "Mode 1".to_string(),
+                    }],
+                    active_mode_id: mid,
+                    variables: vec![],
+                });
+                created_ids.push(cid);
+            }
+            Command::RenameVariableCollection {
+                collection_id,
+                name,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                col.name = name;
+            }
+            Command::DeleteVariableCollection { collection_id } => {
+                self.document.collections.retain(|c| c.id != collection_id);
+            }
+            Command::AddVariableMode {
+                collection_id,
+                name,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                let mid = new_id("mode");
+                let fallback_mode = col.active_mode_id.clone();
+                for v in &mut col.variables {
+                    if let Some(val) = v.values_by_mode.get(&fallback_mode).cloned() {
+                        v.values_by_mode.insert(mid.clone(), val);
+                    }
+                }
+                col.modes.push(VariableMode {
+                    id: mid.clone(),
+                    name,
+                });
+                created_ids.push(mid);
+            }
+            Command::RenameVariableMode {
+                collection_id,
+                mode_id,
+                name,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                let m = col
+                    .modes
+                    .iter_mut()
+                    .find(|m| m.id == mode_id)
+                    .ok_or_else(|| "Mode not found".to_string())?;
+                m.name = name;
+            }
+            Command::DeleteVariableMode {
+                collection_id,
+                mode_id,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                if col.modes.len() <= 1 {
+                    return Err("Collection must retain at least one mode".into());
+                }
+                col.modes.retain(|m| m.id != mode_id);
+                for v in &mut col.variables {
+                    v.values_by_mode.remove(&mode_id);
+                }
+                if col.active_mode_id == mode_id {
+                    col.active_mode_id = col.modes[0].id.clone();
+                }
             }
             Command::SetVariableMode {
                 collection_id,
@@ -789,6 +1232,24 @@ impl Engine {
                 });
                 created_ids.push(vid);
             }
+            Command::RenameVariable {
+                collection_id,
+                variable_id,
+                name,
+            } => {
+                let col = self
+                    .document
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .ok_or_else(|| "Collection not found".to_string())?;
+                let var = col
+                    .variables
+                    .iter_mut()
+                    .find(|v| v.id == variable_id)
+                    .ok_or_else(|| "Variable not found".to_string())?;
+                var.name = name;
+            }
             Command::SetVariableValue {
                 collection_id,
                 variable_id,
@@ -819,6 +1280,87 @@ impl Engine {
                     .find(|c| c.id == collection_id)
                     .ok_or_else(|| "Collection not found".to_string())?;
                 col.variables.retain(|v| v.id != variable_id);
+            }
+            Command::AddSharedStyle { name, kind } => {
+                let sid = new_id("style");
+                self.document.styles.push(SharedStyle {
+                    id: sid.clone(),
+                    name,
+                    kind,
+                });
+                created_ids.push(sid);
+            }
+            Command::DeleteSharedStyle { style_id } => {
+                self.document.styles.retain(|s| s.id != style_id);
+            }
+            Command::ApplySharedStyle { node_id, style_id } => {
+                let style = self
+                    .document
+                    .styles
+                    .iter()
+                    .find(|s| s.id == style_id)
+                    .cloned()
+                    .ok_or_else(|| "Shared style not found".to_string())?;
+                let page = self
+                    .document
+                    .active_page_mut()
+                    .ok_or_else(|| "Active page missing".to_string())?;
+                let node = page
+                    .nodes
+                    .get_mut(&node_id)
+                    .ok_or_else(|| "Node not found".to_string())?;
+                match style.kind {
+                    SharedStyleKind::Color { paint } => {
+                        node.fills = vec![paint];
+                        node.applied_styles.fill_style_id = Some(style_id);
+                    }
+                    SharedStyleKind::Text { style: ts } => {
+                        node.text_style = Some(ts);
+                        node.applied_styles.text_style_id = Some(style_id);
+                    }
+                    SharedStyleKind::Effect { effects } => {
+                        node.effects = effects;
+                        node.applied_styles.effect_style_id = Some(style_id);
+                    }
+                }
+            }
+            Command::CreateVersionSnapshot { label, created_at } => {
+                let mut snap_doc = self.document.clone();
+                snap_doc.versions.clear();
+                let snapshot_json = serde_json::to_string(&snap_doc).map_err(|e| e.to_string())?;
+                let vid = new_id("ver");
+                self.document.versions.insert(
+                    0,
+                    DocumentVersion {
+                        id: vid.clone(),
+                        label,
+                        created_at,
+                        snapshot_json,
+                    },
+                );
+                if self.document.versions.len() > 30 {
+                    self.document.versions.truncate(30);
+                }
+                created_ids.push(vid);
+            }
+            Command::RestoreVersionSnapshot { version_id } => {
+                let ver = self
+                    .document
+                    .versions
+                    .iter()
+                    .find(|v| v.id == version_id)
+                    .cloned()
+                    .ok_or_else(|| "Version snapshot not found".to_string())?;
+                let mut restored =
+                    migrate_and_parse_document(&ver.snapshot_json).map_err(|e| e.to_string())?;
+                restored.versions = self.document.versions.clone();
+                for page in &mut restored.pages {
+                    run_auto_layout_for_page(page);
+                }
+                self.document = restored;
+            }
+            Command::DeleteVersionSnapshot { version_id } => {
+                self.document.versions.retain(|v| v.id != version_id);
             }
             Command::AddAsset { entry } => {
                 let id = entry.id.clone();
@@ -912,7 +1454,136 @@ impl Engine {
 
     pub fn hit_test(&self, wx: f64, wy: f64) -> Option<NodeId> {
         let page = self.document.active_page()?;
-        hit_test_point(page, wx, wy, false)
+        hit_test_point_ex(page, wx, wy, false, None, false)
+    }
+
+    pub fn hit_test_ex(
+        &self,
+        wx: f64,
+        wy: f64,
+        deep_select: bool,
+        scope_id: Option<&str>,
+    ) -> Option<NodeId> {
+        let page = self.document.active_page()?;
+        hit_test_point_ex(page, wx, wy, deep_select, scope_id, false)
+    }
+
+    pub fn find_drop_container(
+        &self,
+        wx: f64,
+        wy: f64,
+        exclude_ids: &[NodeId],
+    ) -> Option<NodeId> {
+        let page = self.document.active_page()?;
+        find_drop_container(page, wx, wy, exclude_ids)
+    }
+
+    pub fn serialize_nodes_bundle(&self, node_ids: &[NodeId]) -> Result<String, String> {
+        let page = self
+            .document
+            .active_page()
+            .ok_or_else(|| "Active page missing".to_string())?;
+        let transforms = compute_world_transforms(page);
+        let mut bundles: Vec<Vec<Node>> = Vec::new();
+        for root_id in node_ids {
+            if let Some(root) = page.nodes.get(root_id) {
+                let mut list = Vec::new();
+                collect_subtree_nodes(page, root_id, &mut list);
+                if let (Some(first), Some(t)) = (list.first_mut(), transforms.get(&root.id)) {
+                    let tr = t.translation();
+                    first.x = tr.x;
+                    first.y = tr.y;
+                    first.parent_id = None;
+                }
+                bundles.push(list);
+            }
+        }
+        serde_json::to_string(&bundles).map_err(|e| e.to_string())
+    }
+
+    pub fn paste_nodes_bundle(
+        &mut self,
+        bundle_json: &str,
+        offset_x: f64,
+        offset_y: f64,
+    ) -> Result<CommandOutcome, String> {
+        let bundles: Vec<Vec<Node>> =
+            serde_json::from_str(bundle_json).map_err(|e| e.to_string())?;
+        self.push_undo_snapshot();
+        let mut created_ids = Vec::new();
+        let page = self
+            .document
+            .active_page_mut()
+            .ok_or_else(|| "Active page missing".to_string())?;
+
+        for group in bundles {
+            if group.is_empty() {
+                continue;
+            }
+            let mut id_map: HashMap<String, String> = HashMap::new();
+            for n in &group {
+                id_map.insert(n.id.clone(), new_id("node"));
+            }
+            let root_old_id = group[0].id.clone();
+            for (idx, mut node) in group.into_iter().enumerate() {
+                let new_nid = id_map[&node.id].clone();
+                let new_pid = if idx == 0 {
+                    None
+                } else {
+                    node.parent_id.as_ref().and_then(|p| id_map.get(p).cloned())
+                };
+                if idx == 0 {
+                    node.x += offset_x;
+                    node.y += offset_y;
+                }
+                node.id = new_nid.clone();
+                node.children = vec![];
+                page.insert_node(node, new_pid.as_deref());
+                if idx == 0 {
+                    created_ids.push(new_nid);
+                }
+            }
+            let _ = root_old_id;
+        }
+        run_auto_layout_for_page(page);
+        self.dirty = true;
+        self.revision += 1;
+        Ok(self.outcome(created_ids))
+    }
+
+    pub fn document_stats(&self) -> DocumentStats {
+        let total_nodes: usize = self.document.pages.iter().map(|p| p.nodes.len()).sum();
+        let active_page_nodes = self
+            .document
+            .active_page()
+            .map(|p| p.nodes.len())
+            .unwrap_or(0);
+        let estimated_bytes = serde_json::to_vec(&self.document)
+            .map(|v| v.len())
+            .unwrap_or(0);
+        DocumentStats {
+            total_nodes,
+            active_page_nodes,
+            page_count: self.document.pages.len(),
+            estimated_bytes,
+        }
+    }
+
+    pub fn export_node_svg(&self, node_id: &str) -> Option<String> {
+        let page = self.document.active_page()?;
+        let node = page.nodes.get(node_id)?;
+        let transforms = compute_world_transforms(page);
+        let t = transforms.get(node_id).copied()?;
+        let b = node_world_bounds(node, t);
+        let w = b.width.max(1.0);
+        let h = b.height.max(1.0);
+        let mut out = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" width=\"{:.0}\" height=\"{:.0}\">\n",
+            b.x, b.y, w, h, w, h
+        );
+        append_svg_node(&self.document, page, node_id, &transforms, &mut out, 1);
+        out.push_str("</svg>\n");
+        Some(out)
     }
 
     pub fn hit_test_box(&self, x: f64, y: f64, width: f64, height: f64) -> Vec<NodeId> {
@@ -1345,6 +2016,15 @@ fn apply_patch(node: &mut Node, patch: NodePatch) {
     if let Some(v) = patch.rotation_deg {
         node.rotation_deg = v;
     }
+    if let Some(v) = patch.flip_x {
+        node.flip_x = v;
+    }
+    if let Some(v) = patch.flip_y {
+        node.flip_y = v;
+    }
+    if let Some(v) = patch.aspect_ratio_locked {
+        node.aspect_ratio_locked = v;
+    }
     if let Some(v) = patch.visible {
         node.visible = v;
     }
@@ -1353,6 +2033,9 @@ fn apply_patch(node: &mut Node, patch: NodePatch) {
     }
     if let Some(v) = patch.opacity {
         node.opacity = v.clamp(0.0, 1.0);
+    }
+    if let Some(v) = patch.blend_mode {
+        node.blend_mode = v;
     }
     if let Some(v) = patch.clip_content {
         node.clip_content = v;
@@ -1384,6 +2067,15 @@ fn apply_patch(node: &mut Node, patch: NodePatch) {
     if let Some(v) = patch.text_style {
         node.text_style = Some(v);
     }
+    if let Some(v) = patch.text_auto_resize {
+        node.text_auto_resize = v;
+    }
+    if let Some(v) = patch.text_decoration {
+        node.text_decoration = v;
+    }
+    if let Some(v) = patch.image_scale_mode {
+        node.image_scale_mode = v;
+    }
     if let Some(v) = patch.vector_network {
         node.vector_network = Some(v);
     }
@@ -1393,14 +2085,39 @@ fn apply_patch(node: &mut Node, patch: NodePatch) {
     if let Some(v) = patch.star_inner_ratio {
         node.star_inner_ratio = v.clamp(0.1, 0.95);
     }
+    if let Some(v) = patch.variant_properties {
+        node.variant_properties = v;
+    }
+    if let Some(v) = patch.bound_variables {
+        node.bound_variables = v;
+    }
+    if let Some(v) = patch.applied_styles {
+        node.applied_styles = v;
+    }
     if let Some(v) = patch.interactions {
         node.interactions = v;
     }
     if let Some(v) = patch.dev {
         node.dev = v;
     }
+    if let Some(v) = patch.connector_start_id {
+        node.connector_start_id = v;
+    }
+    if let Some(v) = patch.connector_end_id {
+        node.connector_end_id = v;
+    }
     if let Some(v) = patch.presenter_notes {
         node.presenter_notes = Some(v);
+    }
+}
+
+fn collect_subtree_nodes(page: &Page, root_id: &str, out: &mut Vec<Node>) {
+    let Some(node) = page.nodes.get(root_id) else {
+        return;
+    };
+    out.push(node.clone());
+    for cid in &node.children {
+        collect_subtree_nodes(page, cid, out);
     }
 }
 
@@ -1459,6 +2176,15 @@ fn reparent_node_in_page(
 ) -> Result<(), String> {
     if Some(node_id) == new_parent_id {
         return Err("Cannot parent node to itself".into());
+    }
+    if let Some(npid) = new_parent_id {
+        let mut cur = Some(npid);
+        while let Some(id) = cur {
+            if id == node_id {
+                return Err("Cannot parent a node into its own descendant".into());
+            }
+            cur = page.nodes.get(id).and_then(|n| n.parent_id.as_deref());
+        }
     }
     let old_parent = page
         .nodes
@@ -1687,5 +2413,96 @@ mod tests {
 
         let good = r#"{"id":"tokens-sync","name":"Tokens Sync","version":"0.1.0","entry":"index.js","permissions":["read_document"]}"#;
         assert!(validate_plugin_manifest(good).is_ok());
+    }
+
+    #[test]
+    fn blank_document_starts_clean_without_demo_data() {
+        let eng = Engine::new_blank("Clean Slate");
+        assert_eq!(eng.document.name, "Clean Slate");
+        assert_eq!(eng.document.pages.len(), 1);
+        assert_eq!(eng.document.pages[0].nodes.len(), 0);
+        assert!(eng.document.collections.is_empty());
+        assert!(eng.document.styles.is_empty());
+        assert!(eng.document.versions.is_empty());
+    }
+
+    #[test]
+    fn batch_update_reparent_and_subtree_copy_paste_work() {
+        let mut eng = Engine::new_blank("Ops");
+        let frame = Node::new("f1".into(), "Frame", NodeKind::Frame, 100.0, 50.0, 300.0, 300.0);
+        let r1 = Node::new("r1".into(), "Rect1", NodeKind::Rectangle, 120.0, 70.0, 60.0, 40.0);
+        let r2 = Node::new("r2".into(), "Rect2", NodeKind::Rectangle, 200.0, 90.0, 60.0, 40.0);
+        eng.dispatch(Command::CreateNode { node: frame, parent_id: None }).unwrap();
+        eng.dispatch(Command::CreateNode { node: r1, parent_id: None }).unwrap();
+        eng.dispatch(Command::CreateNode { node: r2, parent_id: None }).unwrap();
+
+        // Reparent r1 into f1 preserving world coords -> local (20, 20)
+        eng.dispatch(Command::ReparentKeepingWorld {
+            node_id: "r1".into(),
+            new_parent_id: Some("f1".into()),
+            index: None,
+        }).unwrap();
+        let page = eng.document.active_page().unwrap();
+        assert_eq!(page.nodes["r1"].parent_id.as_deref(), Some("f1"));
+        assert!((page.nodes["r1"].x - 20.0).abs() < 1e-6);
+        assert!((page.nodes["r1"].y - 20.0).abs() < 1e-6);
+
+        // Copy & paste f1 bundle -> preserves child r1!
+        let bundle = eng.serialize_nodes_bundle(&["f1".into()]).unwrap();
+        let pasted = eng.paste_nodes_bundle(&bundle, 40.0, 40.0).unwrap();
+        assert_eq!(pasted.created_ids.len(), 1);
+        let pasted_frame = &eng.document.active_page().unwrap().nodes[&pasted.created_ids[0]];
+        assert_eq!(pasted_frame.children.len(), 1);
+    }
+
+    #[test]
+    fn components_variants_versions_and_scale_work() {
+        let mut eng = Engine::new_blank("Systems");
+        let mut c1 = Node::new("c1".into(), "Btn/Primary", NodeKind::Frame, 0.0, 0.0, 120.0, 40.0);
+        c1.corner_radii = CornerRadii::uniform(8.0);
+        eng.dispatch(Command::CreateNode { node: c1, parent_id: None }).unwrap();
+        eng.dispatch(Command::CreateComponent { node_id: "c1".into() }).unwrap();
+        let inst_out = eng.dispatch(Command::InstantiateComponent {
+            component_id: "c1".into(),
+            x: 200.0,
+            y: 0.0,
+        }).unwrap();
+        let inst_id = inst_out.created_ids[0].clone();
+
+        // Override instance width, then reset
+        eng.dispatch(Command::UpdateNode {
+            node_id: inst_id.clone(),
+            patch: NodePatch { width: Some(180.0), ..Default::default() },
+            record_history: true,
+        }).unwrap();
+        assert_eq!(eng.document.active_page().unwrap().nodes[&inst_id].width, 180.0);
+        eng.dispatch(Command::ResetInstanceOverrides { instance_id: inst_id.clone() }).unwrap();
+        assert_eq!(eng.document.active_page().unwrap().nodes[&inst_id].width, 120.0);
+
+        // Detach instance
+        eng.dispatch(Command::DetachInstance { instance_id: inst_id.clone() }).unwrap();
+        assert_eq!(eng.document.active_page().unwrap().nodes[&inst_id].kind, NodeKind::Frame);
+        assert!(eng.document.active_page().unwrap().nodes[&inst_id].component_id.is_none());
+
+        // Version snapshot & restore
+        let snap = eng.dispatch(Command::CreateVersionSnapshot {
+            label: "v1 checkpoint".into(),
+            created_at: "2026-12-26T00:00:00Z".into(),
+        }).unwrap();
+        let ver_id = snap.created_ids[0].clone();
+        eng.dispatch(Command::DeleteNodes { node_ids: vec![inst_id.clone()] }).unwrap();
+        assert!(eng.document.active_page().unwrap().nodes.get(&inst_id).is_none());
+        eng.dispatch(Command::RestoreVersionSnapshot { version_id: ver_id }).unwrap();
+        assert!(eng.document.active_page().unwrap().nodes.get(&inst_id).is_some());
+
+        // Scale node
+        eng.dispatch(Command::ScaleNodes {
+            node_ids: vec!["c1".into()],
+            scale: 2.0,
+            anchor_x: 0.0,
+            anchor_y: 0.0,
+        }).unwrap();
+        assert_eq!(eng.document.active_page().unwrap().nodes["c1"].width, 240.0);
+        assert_eq!(eng.document.active_page().unwrap().nodes["c1"].corner_radii.top_left, 16.0);
     }
 }

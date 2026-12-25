@@ -13,13 +13,22 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
   const frames = React.useMemo(
     () =>
       Object.values(page.nodes).filter(
-        (n) => (n.kind === 'FRAME' || n.kind === 'COMPONENT') && (!n.parent_id || page.nodes[n.parent_id]?.kind === 'SECTION'),
+        (n) =>
+          (n.kind === 'FRAME' || n.kind === 'COMPONENT') &&
+          (!n.parent_id || page.nodes[n.parent_id]?.kind === 'SECTION'),
       ),
     [page],
   );
 
-  const [history, setHistory] = React.useState<string[]>(() => (frames[0] ? [frames[0].id] : []));
+  const startId =
+    (page.prototype_settings?.starting_frame_id &&
+      page.nodes[page.prototype_settings.starting_frame_id]?.id) ||
+    frames[0]?.id;
+
+  const [history, setHistory] = React.useState<string[]>(() => (startId ? [startId] : []));
   const [overlayId, setOverlayId] = React.useState<string | null>(null);
+  const [activeTransition, setActiveTransition] = React.useState<string>('INSTANT');
+  const [animating, setAnimating] = React.useState(false);
 
   const activeFrameId = history[history.length - 1];
   const activeFrame = activeFrameId ? page.nodes[activeFrameId] : null;
@@ -38,17 +47,21 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
     return colorToHex(f.color);
   };
 
-  const triggerNode = (node: StudioNode) => {
-    const clickInter = node.interactions.find((i) => i.trigger === 'ON_CLICK');
-    if (!clickInter) return;
-    if (clickInter.action.type === 'NAVIGATE') {
+  const runAction = (inter: StudioNode['interactions'][number]) => {
+    setActiveTransition(inter.transition);
+    if (inter.transition !== 'INSTANT') {
+      setAnimating(true);
+      setTimeout(() => setAnimating(false), Math.max(80, inter.duration_ms));
+    }
+    if (inter.action.type === 'NAVIGATE') {
       setOverlayId(null);
-      setHistory((h) => [...h, clickInter.action.type === 'NAVIGATE' ? clickInter.action.target_frame_id : '']);
-    } else if (clickInter.action.type === 'BACK') {
+      const targetId = inter.action.target_frame_id;
+      setHistory((h) => [...h, targetId]);
+    } else if (inter.action.type === 'BACK') {
       setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
-    } else if (clickInter.action.type === 'OPEN_OVERLAY') {
-      setOverlayId(clickInter.action.target_frame_id);
-    } else if (clickInter.action.type === 'CLOSE_OVERLAY') {
+    } else if (inter.action.type === 'OPEN_OVERLAY') {
+      setOverlayId(inter.action.target_frame_id);
+    } else if (inter.action.type === 'CLOSE_OVERLAY') {
       setOverlayId(null);
     }
   };
@@ -56,15 +69,19 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
   const renderNodeDom = (node: StudioNode, isRoot: boolean): React.ReactNode => {
     if (!node.visible) return null;
     const bg = resolveColor(node);
-    const hasClick = node.interactions.some((i) => i.trigger === 'ON_CLICK');
+    const clickInter = node.interactions.find((i) => i.trigger === 'ON_CLICK');
+    const hoverInter = node.interactions.find((i) => i.trigger === 'ON_HOVER');
     return (
       <div
         key={node.id}
         onClick={(e) => {
-          if (hasClick) {
+          if (clickInter) {
             e.stopPropagation();
-            triggerNode(node);
+            runAction(clickInter);
           }
+        }}
+        onMouseEnter={() => {
+          if (hoverInter) runAction(hoverInter);
         }}
         style={{
           position: isRoot ? 'relative' : 'absolute',
@@ -77,14 +94,15 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           borderRadius: node.kind === 'ELLIPSE' ? '50%' : `${node.corner_radii.top_left}px`,
           opacity: node.opacity,
           overflow: node.clip_content ? 'hidden' : 'visible',
-          cursor: hasClick ? 'pointer' : 'default',
-          outline: hasClick ? '1px dashed rgba(139, 128, 255, 0.55)' : undefined,
+          cursor: clickInter ? 'pointer' : 'default',
+          outline: clickInter ? '1px dashed rgba(139, 128, 255, 0.55)' : undefined,
           fontFamily: node.text_style ? `"${node.text_style.font_family}", sans-serif` : undefined,
           fontSize: node.text_style?.font_size,
           fontWeight: node.text_style?.font_weight,
           lineHeight: node.text_style ? `${node.text_style.line_height}px` : undefined,
           textAlign: node.text_style?.text_align.toLowerCase() as React.CSSProperties['textAlign'],
-          transition: 'transform 160ms ease, opacity 160ms ease',
+          transform: node.rotation_deg ? `rotate(${node.rotation_deg}deg)` : undefined,
+          transition: 'all 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {node.kind === 'TEXT' && node.text}
@@ -117,6 +135,11 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
     );
   };
 
+  const device = page.prototype_settings?.device || 'NONE';
+  const stageBg = page.prototype_settings?.background
+    ? colorToHex(page.prototype_settings.background)
+    : undefined;
+
   return (
     <div className="modal-overlay" role="dialog" aria-label="Prototype Player">
       <div className="modal-header">
@@ -124,6 +147,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
           <span style={{ fontWeight: 600 }}>Prototype Player</span>
           <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
             {activeFrame ? activeFrame.name : 'No top-level frames'}
+            {device !== 'NONE' ? ` · ${device.replace('_', ' ')}` : ''}
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -131,7 +155,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
             <ArrowLeft size={14} />
             <span>Back</span>
           </IconButton>
-          <IconButton subtle onClick={() => frames[0] && setHistory([frames[0].id])}>
+          <IconButton subtle onClick={() => startId && setHistory([startId])}>
             <RotateCcw size={14} />
             <span>Restart</span>
           </IconButton>
@@ -142,9 +166,21 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ document, page
         </div>
       </div>
 
-      <div className="modal-stage">
+      <div className="modal-stage" style={{ background: stageBg }}>
         {activeFrame ? (
-          <div style={{ position: 'relative', boxShadow: '0 24px 70px rgba(0,0,0,0.65)' }}>
+          <div
+            style={{
+              position: 'relative',
+              boxShadow: '0 24px 70px rgba(0,0,0,0.65)',
+              padding: device !== 'NONE' && device !== 'DESKTOP' ? 12 : 0,
+              borderRadius: device !== 'NONE' && device !== 'DESKTOP' ? 36 : 0,
+              background: device !== 'NONE' && device !== 'DESKTOP' ? '#111218' : 'transparent',
+              border: device !== 'NONE' && device !== 'DESKTOP' ? '3px solid #41424F' : 'none',
+              transform: animating && activeTransition === 'SLIDE_LEFT' ? 'translateX(8px)' : 'translateX(0)',
+              opacity: animating && activeTransition === 'DISSOLVE' ? 0.85 : 1,
+              transition: 'transform 220ms ease, opacity 220ms ease',
+            }}
+          >
             {renderNodeDom(activeFrame, true)}
             {overlayFrame && (
               <div

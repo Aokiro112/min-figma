@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 export const studioBridge = {
   getState: () => ipcRenderer.invoke('studio:getState'),
+  getLightState: () => ipcRenderer.invoke('studio:getLightState'),
+  getAssets: () => ipcRenderer.invoke('studio:getAssets'),
+  getRecentFiles: () => ipcRenderer.invoke('studio:getRecentFiles'),
+  openPath: (filePath: string) => ipcRenderer.invoke('studio:openPath', filePath),
   newBlank: (name: string) => ipcRenderer.invoke('studio:newBlank', name),
   newStarter: () => ipcRenderer.invoke('studio:newStarter'),
   hasRecovery: () => ipcRenderer.invoke('studio:hasRecovery'),
@@ -14,8 +18,16 @@ export const studioBridge = {
   renderScene: (x: number, y: number, width: number, height: number, zoom: number) =>
     ipcRenderer.invoke('studio:renderScene', x, y, width, height, zoom),
   hitTest: (wx: number, wy: number) => ipcRenderer.invoke('studio:hitTest', wx, wy),
+  hitTestEx: (wx: number, wy: number, deepSelect: boolean, scopeId: string | null) =>
+    ipcRenderer.invoke('studio:hitTestEx', wx, wy, deepSelect, scopeId),
   hitTestBox: (x: number, y: number, w: number, h: number) =>
     ipcRenderer.invoke('studio:hitTestBox', x, y, w, h),
+  findDropContainer: (wx: number, wy: number, excludeIds: string[]) =>
+    ipcRenderer.invoke('studio:findDropContainer', wx, wy, excludeIds),
+  serializeNodesBundle: (nodeIds: string[]) =>
+    ipcRenderer.invoke('studio:serializeNodesBundle', nodeIds),
+  pasteNodesBundle: (bundleJson: string, offsetX: number, offsetY: number) =>
+    ipcRenderer.invoke('studio:pasteNodesBundle', bundleJson, offsetX, offsetY),
   computeSnap: (nodeId: string, x: number, y: number) =>
     ipcRenderer.invoke('studio:computeSnap', nodeId, x, y),
   inspectNode: (nodeId: string) => ipcRenderer.invoke('studio:inspectNode', nodeId),
@@ -25,6 +37,8 @@ export const studioBridge = {
   openImageDialog: () => ipcRenderer.invoke('studio:openImageDialog'),
   save: (forceSaveAs = false) => ipcRenderer.invoke('studio:save', forceSaveAs),
   exportSvgDialog: () => ipcRenderer.invoke('studio:exportSvgDialog'),
+  exportNodeSvgDialog: (nodeId: string, defaultName: string) =>
+    ipcRenderer.invoke('studio:exportNodeSvgDialog', nodeId, defaultName),
   exportPngDialog: (dataUrl: string) => ipcRenderer.invoke('studio:exportPngDialog', dataUrl),
   exportTokensDialog: () => ipcRenderer.invoke('studio:exportTokensDialog'),
   validatePluginManifest: (raw: string) => ipcRenderer.invoke('studio:validatePluginManifest', raw),

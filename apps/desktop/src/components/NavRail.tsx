@@ -28,10 +28,12 @@ interface NavRailProps {
   onNewBlank: () => void;
   onNewStarter: () => void;
   onOpenFile: () => void;
+  onOpenFileBrowser: (tab?: 'files' | 'history') => void;
   onSave: (saveAs?: boolean) => void;
   onExportSvg: () => void;
   onExportPng: () => void;
   onExportTokens: () => void;
+  onToggleRulers: () => void;
   onMinimizeUi: () => void;
 }
 
@@ -49,10 +51,12 @@ export const NavRail: React.FC<NavRailProps> = ({
   onNewBlank,
   onNewStarter,
   onOpenFile,
+  onOpenFileBrowser,
   onSave,
   onExportSvg,
   onExportPng,
   onExportTokens,
+  onToggleRulers,
   onMinimizeUi,
 }) => {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -106,6 +110,27 @@ export const NavRail: React.FC<NavRailProps> = ({
             >
               <span>Quick Actions...</span>
               <span className="menu-shortcut">Ctrl+K</span>
+            </button>
+            <div className="menu-sep" />
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenFileBrowser('files');
+              }}
+            >
+              <span>File Browser &amp; Templates...</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenFileBrowser('history');
+              }}
+            >
+              <span>Version History...</span>
             </button>
             <div className="menu-sep" />
             <button
@@ -204,6 +229,17 @@ export const NavRail: React.FC<NavRailProps> = ({
               }}
             >
               <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Theme</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onToggleRulers();
+              }}
+            >
+              <span>Toggle Rulers</span>
+              <span className="menu-shortcut">Shift+R</span>
             </button>
             <button
               type="button"

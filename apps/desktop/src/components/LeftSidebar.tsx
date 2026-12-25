@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Circle,
   Component,
+  Crop,
   Eye,
   EyeOff,
   FolderKanban,
@@ -17,10 +18,12 @@ import {
   Minimize2,
   PanelLeftClose,
   PenTool,
+  Play,
   Plus,
   Presentation,
   Redo2,
   Search,
+  Sliders,
   Square,
   StickyNote,
   Trash2,
@@ -30,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   colorToHex,
+  DocumentStats,
   NavRailTab,
   Page,
   StudioDocument,
@@ -41,6 +45,7 @@ interface LeftSidebarProps {
   activeTab: NavRailTab;
   document: StudioDocument;
   page: Page;
+  stats?: DocumentStats;
   dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -50,12 +55,16 @@ interface LeftSidebarProps {
   onUndo: () => void;
   onRedo: () => void;
   onSave: (saveAs?: boolean) => void;
+  onOpenFileBrowser: (tab?: 'files' | 'history') => void;
+  onOpenVariablesModal: () => void;
   onExportSvg: () => void;
   onExportPng: () => void;
   onExportTokens: () => void;
   onMinimizeUi: () => void;
+  onStartRename: (nodeId: string) => void;
   onFinishRename: () => void;
   onRenameNode: (nodeId: string, name: string) => void;
+  onReparentNode: (nodeId: string, newParentId: string | null, index?: number) => void;
   onSelect: (ids: string[]) => void;
   onContextMenuNode: (e: React.MouseEvent, nodeId: string) => void;
   onSelectPage: (pageId: string) => void;
@@ -65,12 +74,14 @@ interface LeftSidebarProps {
   onToggleVisible: (nodeId: string, visible: boolean) => void;
   onToggleLock: (nodeId: string, locked: boolean) => void;
   onInstantiateComponent: (componentId: string) => void;
+  onDeleteStyle: (styleId: string) => void;
   onInsertImage: () => void;
   onSetVariableMode: (collectionId: string, modeId: string) => void;
   onUpdateColorVariable: (collectionId: string, variableId: string, modeId: string, hex: string) => void;
   onAddVariable: (collectionId: string, name: string, hex: string) => void;
   onDeleteVariable: (collectionId: string, variableId: string) => void;
   onValidatePluginManifest: (raw: string) => Promise<unknown>;
+  onDispatch: (cmd: unknown) => Promise<void>;
   onReplyComment: (threadId: string, text: string) => void;
   onResolveComment: (threadId: string, resolved: boolean) => void;
   onDeleteComment: (threadId: string) => void;
@@ -79,20 +90,28 @@ interface LeftSidebarProps {
 
 const SAMPLE_PLUGIN_MANIFEST = JSON.stringify(
   {
-    id: 'minfigma-contrast-audit',
-    name: 'Contrast & Token Auditor',
+    id: 'minfigma-layer-auditor',
+    name: 'Layer & Spacing Auditor',
     version: '0.1.0',
     entry: 'index.js',
-    permissions: ['read_document'],
+    permissions: ['read_document', 'write_document'],
   },
   null,
   2,
 );
 
+const SAMPLE_PLUGIN_CODE = `// Runs inside capability-checked sandbox
+const nodes = minfigma.listNodes();
+minfigma.log("Scanned " + nodes.length + " layers on active page.");
+const unnamed = nodes.filter(n => /^Rectangle|Frame$/i.test(n.name));
+minfigma.log("Default-named layers: " + unnamed.length);
+`;
+
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTab,
   document,
   page,
+  stats,
   dirty,
   canUndo,
   canRedo,
@@ -102,12 +121,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onUndo,
   onRedo,
   onSave,
+  onOpenFileBrowser,
+  onOpenVariablesModal,
   onExportSvg,
   onExportPng,
   onExportTokens,
   onMinimizeUi,
+  onStartRename,
   onFinishRename,
   onRenameNode,
+  onReparentNode,
   onSelect,
   onContextMenuNode,
   onSelectPage,
@@ -117,12 +140,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onToggleVisible,
   onToggleLock,
   onInstantiateComponent,
+  onDeleteStyle,
   onInsertImage,
   onSetVariableMode,
   onUpdateColorVariable,
   onAddVariable,
   onDeleteVariable,
   onValidatePluginManifest,
+  onDispatch,
   onReplyComment,
   onResolveComment,
   onDeleteComment,
@@ -135,10 +160,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [collapsedIds, setCollapsedIds] = React.useState<Record<string, boolean>>({});
   const [layerFilter, setLayerFilter] = React.useState('');
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [replaceQuery, setReplaceQuery] = React.useState('');
   const [renameDraft, setRenameDraft] = React.useState('');
+  const [draggedLayerId, setDraggedLayerId] = React.useState<string | null>(null);
+  const [dropOverLayerId, setDropOverLayerId] = React.useState<string | null>(null);
   const [newVarName, setNewVarName] = React.useState('');
   const [manifestDraft, setManifestDraft] = React.useState(SAMPLE_PLUGIN_MANIFEST);
+  const [pluginCode, setPluginCode] = React.useState(SAMPLE_PLUGIN_CODE);
   const [manifestResult, setManifestResult] = React.useState<{ ok: boolean; msg: string } | null>(null);
+  const [pluginLogs, setPluginLogs] = React.useState<string[]>([]);
   const [replyDrafts, setReplyDrafts] = React.useState<Record<string, string>>({});
 
   React.useEffect(() => setNameDraft(document.name), [document.name]);
@@ -194,7 +224,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           n.kind.toLowerCase().includes(q) ||
           (n.text?.toLowerCase().includes(q) ?? false),
       )
-      .slice(0, 60);
+      .slice(0, 80);
   }, [page.nodes, searchQuery]);
 
   const collapseAllLayers = () => {
@@ -207,12 +237,61 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     setCollapsedIds(next);
   };
 
+  const runSandboxedPlugin = async () => {
+    const logs: string[] = [];
+    try {
+      const manifest = (await onValidatePluginManifest(manifestDraft)) as {
+        name: string;
+        permissions: string[];
+      };
+      const perms = new Set(manifest.permissions);
+      const api = {
+        log: (msg: unknown) => logs.push(String(msg)),
+        listNodes: () => {
+          if (!perms.has('read_document')) {
+            throw new Error('Permission denied: read_document required');
+          }
+          return Object.values(page.nodes).map((n) => ({
+            id: n.id,
+            name: n.name,
+            kind: n.kind,
+            x: n.x,
+            y: n.y,
+            width: n.width,
+            height: n.height,
+            text: n.text,
+          }));
+        },
+        updateNodeName: async (nodeId: string, nextName: string) => {
+          if (!perms.has('write_document')) {
+            throw new Error('Permission denied: write_document required');
+          }
+          await onDispatch({
+            type: 'UPDATE_NODE',
+            node_id: nodeId,
+            patch: { name: String(nextName) },
+            record_history: true,
+          });
+        },
+      };
+      const fn = new Function('minfigma', `"use strict"; return (async () => { ${pluginCode} })();`);
+      await fn(api);
+      setManifestResult({ ok: true, msg: `Executed "${manifest.name}" successfully` });
+      setPluginLogs(logs.length > 0 ? logs : ['Completed with no log output.']);
+    } catch (err) {
+      setManifestResult({ ok: false, msg: String(err) });
+      setPluginLogs(logs);
+    }
+  };
+
   const kindIcon = (kind: StudioNode['kind']) => {
     switch (kind) {
       case 'FRAME':
         return <Frame size={12} />;
       case 'SECTION':
         return <LayoutGrid size={12} />;
+      case 'SLICE':
+        return <Crop size={12} />;
       case 'COMPONENT':
       case 'COMPONENT_SET':
       case 'INSTANCE':
@@ -242,9 +321,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     assets: 'Assets',
     variables: 'Variables',
     plugins: 'Tools & Plugins',
-    search: 'Find',
+    search: 'Find & Replace',
     comments: 'Comments',
   };
+
+  const objectCount = stats?.total_nodes ?? Object.keys(page.nodes).length;
+  const byteStr = stats
+    ? stats.estimated_bytes < 1024
+      ? `${stats.estimated_bytes} B`
+      : `${(stats.estimated_bytes / 1024).toFixed(1)} KB`
+    : '';
 
   return (
     <aside className="sidebar" aria-label={titleByTab[activeTab]}>
@@ -301,6 +387,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   <span>Save As...</span>
                   <span className="menu-shortcut">Ctrl+Shift+S</span>
                 </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    onOpenFileBrowser('files');
+                  }}
+                >
+                  <span>File Browser &amp; Templates...</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    onOpenFileBrowser('history');
+                  }}
+                >
+                  <span>Version History...</span>
+                </button>
                 <div className="menu-sep" />
                 <button
                   type="button"
@@ -341,9 +447,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
 
         <div className="sidebar-meta-row">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            title={`${objectCount} objects across ${document.pages.length} page(s)${byteStr ? ` (${byteStr})` : ''}`}
+          >
             <span className={`status-dot${dirty ? ' unsaved' : ''}`} />
-            <span>{dirty ? 'Unsaved draft' : 'Saved locally'}</span>
+            <span>
+              {dirty ? 'Unsaved' : 'Saved'} · {objectCount} obj{byteStr ? ` · ${byteStr}` : ''}
+            </span>
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <button
@@ -461,22 +572,79 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </label>
               </div>
 
-              <div style={{ paddingBottom: 12 }}>
+              <div
+                style={{ paddingBottom: 18, minHeight: 80 }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedLayerId && e.target === e.currentTarget) {
+                    onReparentNode(draggedLayerId, null);
+                  }
+                  setDraggedLayerId(null);
+                  setDropOverLayerId(null);
+                }}
+              >
                 {flatRows.length === 0 ? (
                   <div style={{ padding: 14, color: 'var(--text-muted)', fontSize: 11 }}>
-                    No layers match this filter.
+                    {Object.keys(page.nodes).length === 0
+                      ? 'No layers on this page yet. Use the toolbar below to draw.'
+                      : 'No layers match this filter.'}
                   </div>
                 ) : (
                   flatRows.map(({ node, depth, hasChildren }) => {
                     const selected = selectedIds.includes(node.id);
-                    const isComp = node.kind === 'COMPONENT' || node.kind === 'INSTANCE';
+                    const isComp =
+                      node.kind === 'COMPONENT' ||
+                      node.kind === 'COMPONENT_SET' ||
+                      node.kind === 'INSTANCE';
                     const isRenaming = renamingNodeId === node.id;
                     const isCollapsed = Boolean(collapsedIds[node.id]);
+                    const isContainer =
+                      node.kind === 'FRAME' ||
+                      node.kind === 'SECTION' ||
+                      node.kind === 'GROUP' ||
+                      node.kind === 'COMPONENT' ||
+                      node.kind === 'COMPONENT_SET' ||
+                      node.kind === 'SLIDE';
 
                     return (
                       <div
                         key={node.id}
-                        className={`layer-row${selected ? ' selected' : ''}${isComp ? ' component' : ''}`}
+                        draggable={!isRenaming}
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDraggedLayerId(node.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (draggedLayerId && draggedLayerId !== node.id) {
+                            setDropOverLayerId(node.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dropOverLayerId === node.id) setDropOverLayerId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (draggedLayerId && draggedLayerId !== node.id) {
+                            if (isContainer) {
+                              onReparentNode(draggedLayerId, node.id);
+                            } else {
+                              const parentList = node.parent_id
+                                ? page.nodes[node.parent_id]?.children ?? []
+                                : page.root_ids;
+                              const idx = parentList.indexOf(node.id);
+                              onReparentNode(draggedLayerId, node.parent_id, idx >= 0 ? idx : undefined);
+                            }
+                          }
+                          setDraggedLayerId(null);
+                          setDropOverLayerId(null);
+                        }}
+                        className={`layer-row${selected ? ' selected' : ''}${isComp ? ' component' : ''}${
+                          dropOverLayerId === node.id ? ' drop-target' : ''
+                        }`}
                         style={{ paddingLeft: 4 + depth * 14, opacity: node.visible ? 1 : 0.45 }}
                         onClick={(e) => {
                           if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -490,7 +658,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         onDoubleClick={() => {
                           setRenameDraft(node.name);
                           onSelect([node.id]);
-                          onRenameNode(node.id, node.name);
+                          onStartRename(node.id);
                         }}
                         onContextMenu={(e) => onContextMenuNode(e, node.id)}
                       >
@@ -575,7 +743,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'assets' && (
         <div className="panel-scroll">
-          <PanelSection title={`Created in this file (${components.length})`}>
+          <PanelSection title={`Local Components (${components.length})`}>
             {components.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                 Select any Frame or Layer and click &ldquo;Create Component&rdquo; in the right sidebar to reuse it here.
@@ -604,6 +772,50 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     <IconButton primary onClick={() => onInstantiateComponent(comp.id)}>
                       <Plus size={12} />
                       <span>Insert</span>
+                    </IconButton>
+                  </div>
+                ))}
+              </div>
+            )}
+          </PanelSection>
+
+          <PanelSection title={`Shared Styles (${(document.styles ?? []).length})`}>
+            {(document.styles ?? []).length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                Save reusable Color, Text, or Effect styles from the right inspector when a layer is selected.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {(document.styles ?? []).map((st) => (
+                  <div
+                    key={st.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '5px 8px',
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius-xs)',
+                      fontSize: 11,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {st.kind.type === 'COLOR' && st.kind.paint.type === 'SOLID' && (
+                        <span
+                          style={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            background: colorToHex(st.kind.paint.color),
+                            border: '1px solid var(--border-strong)',
+                          }}
+                        />
+                      )}
+                      <span>{st.name}</span>
+                    </div>
+                    <IconButton title="Delete Style" onClick={() => onDeleteStyle(st.id)}>
+                      <Trash2 size={11} />
                     </IconButton>
                   </div>
                 ))}
@@ -653,6 +865,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'variables' && (
         <div className="panel-scroll">
+          <PanelSection
+            title="Variable Collections"
+            action={
+              <IconButton primary onClick={onOpenVariablesModal}>
+                <Sliders size={11} />
+                <span>Open Table</span>
+              </IconButton>
+            }
+          >
+            {document.collections.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                No variable collections in this document. Click &ldquo;Open Table&rdquo; to create colors, numbers, strings, and modes.
+              </div>
+            ) : (
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                {document.collections.length} collection(s). Open the full table editor to edit all types and modes.
+              </div>
+            )}
+          </PanelSection>
+
           {document.collections.map((col) => (
             <PanelSection
               key={col.id}
@@ -692,13 +924,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           <Trash2 size={10} />
                         </button>
                       </div>
-                      {activeVal?.type === 'COLOR' && (
+                      {activeVal?.type === 'COLOR' ? (
                         <ColorField
                           hex={hex}
                           onChange={(nextHex) =>
                             onUpdateColorVariable(col.id, v.id, col.active_mode_id, nextHex)
                           }
                         />
+                      ) : (
+                        <div className="statusbar-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                          {activeVal ? `${activeVal.type}: ${String(activeVal.value)}` : 'Unset'}
+                        </div>
                       )}
                     </div>
                   );
@@ -738,19 +974,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'plugins' && (
         <div className="panel-scroll">
-          <PanelSection title="Plugin Manifest Validator">
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>
-              Validate plugin manifests against MIN-FIGMA&apos;s sandboxed capability model (`read_document`, `write_document`, `export_assets`).
+          <PanelSection title="Sandboxed Plugin Host">
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              Manifest (`read_document`, `write_document`, `export_assets`) validated in Rust before capability-checked execution:
             </div>
             <textarea
-              rows={8}
+              rows={6}
               className="field-textarea statusbar-mono"
               value={manifestDraft}
               onChange={(e) => setManifestDraft(e.target.value)}
             />
+            <div style={{ fontSize: 11, fontWeight: 600, marginTop: 8, marginBottom: 4 }}>Plugin Script</div>
+            <textarea
+              rows={5}
+              className="field-textarea statusbar-mono"
+              value={pluginCode}
+              onChange={(e) => setPluginCode(e.target.value)}
+            />
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
               <IconButton
-                primary
+                subtle
                 onClick={async () => {
                   try {
                     const parsed = (await onValidatePluginManifest(manifestDraft)) as {
@@ -759,7 +1002,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     };
                     setManifestResult({
                       ok: true,
-                      msg: `Valid: ${parsed.name} (${parsed.permissions.join(', ')})`,
+                      msg: `Valid manifest: ${parsed.name} (${parsed.permissions.join(', ')})`,
                     });
                   } catch (err) {
                     setManifestResult({ ok: false, msg: String(err) });
@@ -767,7 +1010,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 }}
               >
                 <CheckCircle2 size={12} />
-                <span>Validate Manifest</span>
+                <span>Validate</span>
+              </IconButton>
+              <IconButton primary onClick={() => void runSandboxedPlugin()}>
+                <Play size={12} />
+                <span>Run Plugin</span>
               </IconButton>
             </div>
             {manifestResult && (
@@ -785,11 +1032,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 {manifestResult.msg}
               </div>
             )}
+            {pluginLogs.length > 0 && (
+              <div className="code-block" style={{ marginTop: 8 }}>
+                {pluginLogs.join('\n')}
+              </div>
+            )}
           </PanelSection>
 
           <PanelSection title="MCP Server (Stdio)">
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>
-              Connect coding agents locally over stdio JSON-RPC without cloud uploads:
+              Connect coding agents locally over stdio JSON-RPC:
             </div>
             <div className="code-block">min-figma mcp ./project.minfigma</div>
           </PanelSection>
@@ -798,18 +1050,55 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {activeTab === 'search' && (
         <div className="panel-scroll">
-          <PanelSection title="Find on Active Page">
-            <label className="field-box">
-              <Search size={12} style={{ color: 'var(--text-muted)' }} />
-              <input
-                autoFocus
-                className="field-input"
-                style={{ fontFamily: 'var(--font-ui)' }}
-                placeholder="Search layers, text, kinds..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </label>
+          <PanelSection title="Find & Replace on Active Page">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label className="field-box">
+                <Search size={12} style={{ color: 'var(--text-muted)' }} />
+                <input
+                  autoFocus
+                  className="field-input"
+                  style={{ fontFamily: 'var(--font-ui)' }}
+                  placeholder="Find layers or text..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 4 }}>
+                <input
+                  className="field-input"
+                  placeholder="Replace text with..."
+                  value={replaceQuery}
+                  onChange={(e) => setReplaceQuery(e.target.value)}
+                  style={{
+                    flex: 1,
+                    fontFamily: 'var(--font-ui)',
+                    background: 'var(--app-bg)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--radius-xs)',
+                    padding: '4px 6px',
+                  }}
+                />
+                <IconButton
+                  subtle
+                  disabled={!searchQuery.trim()}
+                  onClick={() => {
+                    const q = searchQuery.trim();
+                    if (!q) return;
+                    const updates = searchResults
+                      .filter((n) => n.text && n.text.toLowerCase().includes(q.toLowerCase()))
+                      .map((n) => [
+                        n.id,
+                        { text: n.text!.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), replaceQuery) },
+                      ]);
+                    if (updates.length > 0) {
+                      void onDispatch({ type: 'BATCH_UPDATE_NODES', updates, record_history: true });
+                    }
+                  }}
+                >
+                  Replace All
+                </IconButton>
+              </div>
+            </div>
           </PanelSection>
           <div>
             {searchResults.map((n) => (

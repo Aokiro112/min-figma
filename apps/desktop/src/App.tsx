@@ -3,6 +3,7 @@ import { PanelLeftOpen } from 'lucide-react';
 import { BottomToolbar } from './components/BottomToolbar';
 import { CanvasStage, ViewportState } from './components/CanvasStage';
 import { ContextMenu, ContextMenuState } from './components/ContextMenu';
+import { FileBrowserModal } from './components/FileBrowserModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { NavRail } from './components/NavRail';
 import { PresentationPlayer } from './components/PresentationPlayer';
@@ -10,11 +11,14 @@ import { PrototypePlayer } from './components/PrototypePlayer';
 import { QuickActionItem, QuickActionsModal } from './components/QuickActionsModal';
 import { RightInspector } from './components/RightInspector';
 import { ShortcutsModal } from './components/ShortcutsModal';
+import { VariablesModal } from './components/VariablesModal';
 import {
+  AssetEntry,
   DevInspection,
   hexToColor,
   InspectorTab,
   NavRailTab,
+  RecentFileEntry,
   RenderScene,
   StudioMode,
   StudioNode,
@@ -26,6 +30,7 @@ import { matchToolShortcut } from './utils/shortcuts';
 export const App: React.FC = () => {
   const bridge = window.minFigma;
   const [state, setState] = React.useState<StudioState | null>(null);
+  const [assetsCache, setAssetsCache] = React.useState<Record<string, AssetEntry>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<StudioMode>('design');
   const [navTab, setNavTab] = React.useState<NavRailTab>('layers');
@@ -43,6 +48,7 @@ export const App: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
   const [inspectorOpen, setInspectorOpen] = React.useState(true);
   const [propertyLabels, setPropertyLabels] = React.useState(false);
+  const [showRulers, setShowRulers] = React.useState(false);
   const [sidebarWidth, setSidebarWidth] = React.useState<number>(() => {
     try {
       const w = Number(localStorage.getItem('minfigma:sidebarWidth'));
@@ -64,7 +70,7 @@ export const App: React.FC = () => {
   const [renamingNodeId, setRenamingNodeId] = React.useState<string | null>(null);
   const [canUndo, setCanUndo] = React.useState(false);
   const [canRedo, setCanRedo] = React.useState(false);
-  const [viewport, setViewport] = React.useState<ViewportState>({ x: -24, y: -22, zoom: 0.62 });
+  const [viewport, setViewport] = React.useState<ViewportState>({ x: -40, y: -40, zoom: 1 });
   const [cursorWorld, setCursorWorld] = React.useState({ x: 0, y: 0 });
   const [renderStats, setRenderStats] = React.useState<{ drawn: number; total: number } | null>(null);
   const [inspection, setInspection] = React.useState<DevInspection | null>(null);
@@ -73,8 +79,13 @@ export const App: React.FC = () => {
   const [presentingSlides, setPresentingSlides] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
   const [quickActionsOpen, setQuickActionsOpen] = React.useState(false);
+  const [variablesModalOpen, setVariablesModalOpen] = React.useState(false);
+  const [fileBrowserTab, setFileBrowserTab] = React.useState<'files' | 'history' | null>(null);
+  const [recentFiles, setRecentFiles] = React.useState<RecentFileEntry[]>([]);
+  const [saveNotice, setSaveNotice] = React.useState<string | null>(null);
   const [hasRecovery, setHasRecovery] = React.useState(false);
   const [contextMenu, setContextMenu] = React.useState<ContextMenuState | null>(null);
+  const [clipboardBundle, setClipboardBundle] = React.useState<string | null>(null);
   const [clipboardNodes, setClipboardNodes] = React.useState<StudioNode[]>([]);
   const [metrics, setMetrics] = React.useState<{ rssMb: number; heapUsedMb: number } | null>(null);
   const canvasElementRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -107,19 +118,38 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, [sidebarOpen, inspectorOpen]);
 
-  const refreshState = React.useCallback(async () => {
-    if (!bridge) {
-      setError('Native Rust bridge (window.minFigma) is unavailable outside Electron.');
-      return;
+  const syncAssets = React.useCallback(async () => {
+    if (!bridge) return;
+    if (bridge.getAssets) {
+      const a = await bridge.getAssets();
+      setAssetsCache(a || {});
     }
-    const next = await bridge.getState();
-    setState(next);
   }, [bridge]);
 
+  const refreshState = React.useCallback(
+    async (withAssets = false) => {
+      if (!bridge) {
+        setError('Native Rust bridge (window.minFigma) is unavailable outside Electron.');
+        return;
+      }
+      const next = bridge.getLightState ? await bridge.getLightState() : await bridge.getState();
+      if (next.document.assets) {
+        setAssetsCache(next.document.assets);
+      } else if (withAssets) {
+        await syncAssets();
+      }
+      setState(next);
+    },
+    [bridge, syncAssets],
+  );
+
   React.useEffect(() => {
-    void refreshState();
+    void refreshState(true);
     if (bridge?.hasRecovery) {
       void bridge.hasRecovery().then(setHasRecovery).catch(() => {});
+    }
+    if (bridge?.getRecentFiles) {
+      void bridge.getRecentFiles().then(setRecentFiles).catch(() => {});
     }
   }, [refreshState, bridge]);
 
@@ -140,6 +170,11 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('pointerdown', close);
   }, [contextMenu]);
 
+  const showToast = React.useCallback((msg: string) => {
+    setSaveNotice(msg);
+    setTimeout(() => setSaveNotice((cur) => (cur === msg ? null : cur)), 2400);
+  }, []);
+
   const dispatch = React.useCallback(
     async (cmd: unknown) => {
       if (!bridge) return;
@@ -147,11 +182,38 @@ export const App: React.FC = () => {
       setCanUndo(out.can_undo);
       setCanRedo(out.can_redo);
       if (out.created_ids && out.created_ids.length > 0) {
-        setSelectedIds(out.created_ids);
+        const t = (cmd as { type?: string })?.type;
+        if (
+          t === 'CREATE_NODE' ||
+          t === 'DUPLICATE_NODES' ||
+          t === 'GROUP_NODES' ||
+          t === 'BOOLEAN_COMBINE' ||
+          t === 'INSTANTIATE_COMPONENT' ||
+          t === 'CREATE_COMPONENT_SET'
+        ) {
+          setSelectedIds(out.created_ids);
+        }
       }
-      await refreshState();
+      const isAssetMutation = (cmd as { type?: string })?.type === 'ADD_ASSET';
+      await refreshState(isAssetMutation);
     },
     [bridge, refreshState],
+  );
+
+  const handleSave = React.useCallback(
+    async (saveAs = false) => {
+      if (!bridge) return;
+      const res = await bridge.save(saveAs);
+      if (res?.savedPath) {
+        await refreshState();
+        if (bridge.getRecentFiles) {
+          void bridge.getRecentFiles().then(setRecentFiles).catch(() => {});
+        }
+        const shortName = res.savedPath.split(/[\\/]/).pop() || res.savedPath;
+        showToast(`Saved ${shortName}`);
+      }
+    },
+    [bridge, refreshState, showToast],
   );
 
   const handleUndo = React.useCallback(async () => {
@@ -192,15 +254,28 @@ export const App: React.FC = () => {
     );
   }, [state]);
 
-  const handleCopy = React.useCallback(() => {
+  const handleCopy = React.useCallback(async () => {
     if (!activePage || selectedIds.length === 0) return;
+    if (bridge?.serializeNodesBundle) {
+      const bundle = await bridge.serializeNodesBundle(selectedIds);
+      setClipboardBundle(bundle);
+      return;
+    }
     const nodes = selectedIds
       .map((id) => activePage.nodes[id])
       .filter((n): n is StudioNode => Boolean(n));
     if (nodes.length > 0) setClipboardNodes(nodes);
-  }, [activePage, selectedIds]);
+  }, [activePage, bridge, selectedIds]);
 
   const handlePaste = React.useCallback(async () => {
+    if (clipboardBundle && bridge?.pasteNodesBundle) {
+      const out = await bridge.pasteNodesBundle(clipboardBundle, 24, 24);
+      setCanUndo(out.can_undo);
+      setCanRedo(out.can_redo);
+      if (out.created_ids?.length > 0) setSelectedIds(out.created_ids);
+      await refreshState();
+      return;
+    }
     if (clipboardNodes.length === 0) return;
     const created: string[] = [];
     for (const src of clipboardNodes) {
@@ -217,7 +292,7 @@ export const App: React.FC = () => {
       created.push(id);
     }
     if (created.length > 0) setSelectedIds(created);
-  }, [clipboardNodes, dispatch]);
+  }, [bridge, clipboardBundle, clipboardNodes, dispatch, refreshState]);
 
   const handleFitCanvas = React.useCallback(() => {
     if (!activePage) return;
@@ -290,9 +365,13 @@ export const App: React.FC = () => {
         width: nodeW,
         height: nodeH,
         rotation_deg: 0,
+        flip_x: false,
+        flip_y: false,
+        aspect_ratio_locked: true,
         visible: true,
         locked: false,
         opacity: 1,
+        blend_mode: 'NORMAL',
         clip_content: false,
         fills: [{ type: 'IMAGE', asset_id: assetId, visible: true }],
         strokes: [],
@@ -317,10 +396,16 @@ export const App: React.FC = () => {
         child_layout: { sizing_horizontal: 'FIXED', sizing_vertical: 'FIXED', positioning: 'AUTO' },
         text: null,
         text_style: null,
+        text_auto_resize: 'FIXED',
+        text_decoration: 'NONE',
+        image_scale_mode: 'FILL',
         vector_network: null,
         polygon_sides: 3,
         star_inner_ratio: 0.45,
         component_id: null,
+        variant_properties: {},
+        bound_variables: {},
+        applied_styles: {},
         interactions: [],
         dev: { ready_for_dev: false, notes: '', links: [] },
       },
@@ -368,29 +453,37 @@ export const App: React.FC = () => {
     if (!bridge) return;
     return bridge.onMenuAction((action) => {
       if (action === 'new-blank') {
-        void bridge.newBlank('Untitled Project').then((s) => {
+        void bridge.newBlank('Untitled').then(async (s) => {
           setState(s);
+          await syncAssets();
           setSelectedIds([]);
           setHasRecovery(false);
+          setViewport({ x: -40, y: -40, zoom: 1 });
         });
       } else if (action === 'new-starter') {
-        void bridge.newStarter().then((s) => {
+        void bridge.newStarter().then(async (s) => {
           setState(s);
+          await syncAssets();
           setSelectedIds([]);
           setHasRecovery(false);
+          setViewport({ x: -24, y: -22, zoom: 0.62 });
         });
       } else if (action === 'open') {
-        void bridge.openDialog().then((s) => {
+        void bridge.openDialog().then(async (s) => {
           if (s) {
             setState(s);
+            await syncAssets();
             setSelectedIds([]);
             setHasRecovery(false);
+            if (bridge.getRecentFiles) {
+              void bridge.getRecentFiles().then(setRecentFiles).catch(() => {});
+            }
           }
         });
       } else if (action === 'save') {
-        void bridge.save(false).then(() => refreshState());
+        void handleSave(false);
       } else if (action === 'save-as') {
-        void bridge.save(true).then(() => refreshState());
+        void handleSave(true);
       } else if (action === 'import-image') {
         void handleInsertImage();
       } else if (action === 'export-svg') {
@@ -404,7 +497,7 @@ export const App: React.FC = () => {
       } else if (action === 'redo') {
         void handleRedo();
       } else if (action === 'copy') {
-        handleCopy();
+        void handleCopy();
       } else if (action === 'paste') {
         void handlePaste();
       } else if (action === 'duplicate' && selectedIds.length > 0) {
@@ -443,9 +536,10 @@ export const App: React.FC = () => {
     handleInsertImage,
     handlePaste,
     handleRedo,
+    handleSave,
     handleUndo,
-    refreshState,
     selectedIds,
+    syncAssets,
   ]);
 
   // Central keyboard shortcut handler
@@ -500,6 +594,11 @@ export const App: React.FC = () => {
         handleModeChange(mode === 'dev' ? 'design' : 'dev');
         return;
       }
+      if (e.shiftKey && key === 'r') {
+        e.preventDefault();
+        setShowRulers((v) => !v);
+        return;
+      }
       if (mod && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) void handleRedo();
@@ -508,7 +607,7 @@ export const App: React.FC = () => {
       }
       if (mod && key === 'c') {
         e.preventDefault();
-        handleCopy();
+        void handleCopy();
         return;
       }
       if (mod && key === 'v') {
@@ -608,6 +707,9 @@ export const App: React.FC = () => {
 
   const quickActions: QuickActionItem[] = React.useMemo(
     () => [
+      { id: 'act-files', label: 'Open File Browser & Templates...', category: 'File', run: () => setFileBrowserTab('files') },
+      { id: 'act-history', label: 'Open Version History...', category: 'File', run: () => setFileBrowserTab('history') },
+      { id: 'act-vars', label: 'Open Variables Manager...', category: 'Tokens', run: () => setVariablesModalOpen(true) },
       { id: 'act-fit', label: 'Zoom to fit canvas', shortcut: 'Shift+1', category: 'View', run: handleFitCanvas },
       {
         id: 'act-100',
@@ -615,6 +717,13 @@ export const App: React.FC = () => {
         shortcut: 'Ctrl+0',
         category: 'View',
         run: () => setViewport((v) => ({ ...v, zoom: 1 })),
+      },
+      {
+        id: 'act-rulers',
+        label: showRulers ? 'Hide Rulers' : 'Show Rulers',
+        shortcut: 'Shift+R',
+        category: 'View',
+        run: () => setShowRulers((v) => !v),
       },
       {
         id: 'act-theme',
@@ -685,7 +794,7 @@ export const App: React.FC = () => {
         },
       },
     ],
-    [bridge, handleExportPng, handleFitCanvas, handleInsertImage, handleModeChange, mode, theme, uiMinimized],
+    [bridge, handleExportPng, handleFitCanvas, handleInsertImage, handleModeChange, mode, showRulers, theme, uiMinimized],
   );
 
   if (error) {
@@ -709,9 +818,9 @@ export const App: React.FC = () => {
     .map((id) => activePage.nodes[id])
     .filter((n): n is NonNullable<typeof n> => Boolean(n));
 
-  // UI3 behavior: when minimized, selecting an object expands right inspector transiently
   const showLeftChrome = !uiMinimized;
   const showRightInspector = !uiMinimized ? inspectorOpen : selectedNodes.length > 0;
+  const hasClipboard = Boolean(clipboardBundle) || clipboardNodes.length > 0;
 
   return (
     <div className="studio-shell">
@@ -735,29 +844,36 @@ export const App: React.FC = () => {
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenQuickActions={() => setQuickActionsOpen(true)}
           onNewBlank={() =>
-            void bridge?.newBlank('Untitled Project').then((s) => {
+            void bridge?.newBlank('Untitled').then(async (s) => {
               setState(s);
+              await syncAssets();
               setSelectedIds([]);
+              setViewport({ x: -40, y: -40, zoom: 1 });
             })
           }
           onNewStarter={() =>
-            void bridge?.newStarter().then((s) => {
+            void bridge?.newStarter().then(async (s) => {
               setState(s);
+              await syncAssets();
               setSelectedIds([]);
+              setViewport({ x: -24, y: -22, zoom: 0.62 });
             })
           }
           onOpenFile={() =>
-            void bridge?.openDialog().then((s) => {
+            void bridge?.openDialog().then(async (s) => {
               if (s) {
                 setState(s);
+                await syncAssets();
                 setSelectedIds([]);
               }
             })
           }
-          onSave={(saveAs = false) => void bridge?.save(saveAs).then(() => refreshState())}
+          onOpenFileBrowser={(tab = 'files') => setFileBrowserTab(tab)}
+          onSave={(saveAs = false) => void handleSave(saveAs)}
           onExportSvg={() => void bridge?.exportSvgDialog()}
           onExportPng={() => void handleExportPng()}
           onExportTokens={() => void bridge?.exportTokensDialog()}
+          onToggleRulers={() => setShowRulers((v) => !v)}
           onMinimizeUi={() => setUiMinimized(true)}
         />
       )}
@@ -767,8 +883,9 @@ export const App: React.FC = () => {
           <div style={{ width: sidebarWidth, display: 'flex', flexShrink: 0, minHeight: 0 }}>
             <LeftSidebar
               activeTab={navTab}
-              document={state.document}
+              document={{ ...state.document, assets: assetsCache }}
               page={activePage}
+              stats={state.stats}
               dirty={state.dirty}
               canUndo={canUndo}
               canRedo={canRedo}
@@ -777,14 +894,25 @@ export const App: React.FC = () => {
               onRenameDoc={(name) => void dispatch({ type: 'RENAME_DOCUMENT', name })}
               onUndo={() => void handleUndo()}
               onRedo={() => void handleRedo()}
-              onSave={(saveAs = false) => void bridge?.save(saveAs).then(() => refreshState())}
+              onSave={(saveAs = false) => void handleSave(saveAs)}
+              onOpenFileBrowser={(tab = 'files') => setFileBrowserTab(tab)}
+              onOpenVariablesModal={() => setVariablesModalOpen(true)}
               onExportSvg={() => void bridge?.exportSvgDialog()}
               onExportPng={() => void handleExportPng()}
               onExportTokens={() => void bridge?.exportTokensDialog()}
               onMinimizeUi={() => setUiMinimized(true)}
+              onStartRename={(id) => setRenamingNodeId(id)}
               onFinishRename={() => setRenamingNodeId(null)}
               onRenameNode={(node_id, name) =>
                 void dispatch({ type: 'UPDATE_NODE', node_id, patch: { name }, record_history: true })
+              }
+              onReparentNode={(node_id, new_parent_id, index) =>
+                void dispatch({
+                  type: 'REPARENT_KEEPING_WORLD',
+                  node_id,
+                  new_parent_id,
+                  index: index ?? null,
+                })
               }
               onSelect={setSelectedIds}
               onContextMenuNode={(e, nodeId) => {
@@ -816,6 +944,7 @@ export const App: React.FC = () => {
                   y: Math.round(viewport.y + 180),
                 })
               }
+              onDeleteStyle={(style_id) => void dispatch({ type: 'DELETE_SHARED_STYLE', style_id })}
               onInsertImage={() => void handleInsertImage()}
               onSetVariableMode={(collection_id, mode_id) =>
                 void dispatch({ type: 'SET_VARIABLE_MODE', collection_id, mode_id })
@@ -841,6 +970,7 @@ export const App: React.FC = () => {
                 void dispatch({ type: 'DELETE_VARIABLE', collection_id, variable_id })
               }
               onValidatePluginManifest={(raw) => bridge!.validatePluginManifest(raw)}
+              onDispatch={dispatch}
               onReplyComment={(thread_id, text) =>
                 void dispatch({ type: 'REPLY_COMMENT', thread_id, text })
               }
@@ -873,12 +1003,14 @@ export const App: React.FC = () => {
       <div style={{ position: 'relative', flex: 1, display: 'flex', minWidth: 0, minHeight: 0 }}>
         <CanvasStage
           page={activePage}
-          assets={state.document.assets ?? {}}
+          assets={assetsCache}
           revision={state.revision}
           tool={tool}
           inspectorTab={inspectorTab}
           selectedIds={selectedIds}
           viewport={viewport}
+          showRulers={showRulers}
+          theme={theme}
           onViewportChange={setViewport}
           onCursorWorldChange={setCursorWorld}
           onRenderStatsChange={setRenderStats}
@@ -909,7 +1041,17 @@ export const App: React.FC = () => {
             await bridge?.pushCheckpoint();
           }}
           hitTest={async (wx, wy) => (bridge ? bridge.hitTest(wx, wy) : null)}
+          hitTestEx={
+            bridge?.hitTestEx
+              ? async (wx, wy, deep, scope) => bridge.hitTestEx!(wx, wy, deep, scope)
+              : undefined
+          }
           hitTestBox={async (x, y, w, h) => (bridge ? bridge.hitTestBox(x, y, w, h) : [])}
+          findDropContainer={
+            bridge?.findDropContainer
+              ? async (wx, wy, exc) => bridge.findDropContainer!(wx, wy, exc)
+              : undefined
+          }
           computeSnap={async (nid, x, y) =>
             bridge ? bridge.computeSnap(nid, x, y) : { dx: 0, dy: 0, guides: [] }
           }
@@ -933,6 +1075,12 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {saveNotice && (
+          <div className="canvas-banner" style={{ top: 12 }}>
+            <span style={{ color: 'var(--success)', fontWeight: 600 }}>{saveNotice}</span>
+          </div>
+        )}
+
         {hasRecovery && (
           <div className="canvas-banner" style={{ top: 12 }}>
             <span>Autosaved recovery snapshot found from an earlier session.</span>
@@ -940,8 +1088,11 @@ export const App: React.FC = () => {
               type="button"
               className="icon-btn primary"
               onClick={() => {
-                void bridge?.restoreRecovery().then((s) => {
-                  if (s) setState(s);
+                void bridge?.restoreRecovery().then(async (s) => {
+                  if (s) {
+                    setState(s);
+                    await syncAssets();
+                  }
                   setHasRecovery(false);
                 });
               }}
@@ -960,8 +1111,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Compact Bottom-Left Runtime Telemetry Pill */}
-        <div className="canvas-hud-pill hide-compact">
+        <div className="canvas-hud-pill hide-compact" style={{ top: showRulers ? 28 : 10 }}>
           <span>
             X:{cursorWorld.x} Y:{cursorWorld.y}
           </span>
@@ -973,7 +1123,6 @@ export const App: React.FC = () => {
           {metrics && <span>· {metrics.rssMb} MB</span>}
         </div>
 
-        {/* Region E: UI3 Floating Bottom Pill Toolbar */}
         <BottomToolbar
           tool={tool}
           mode={mode}
@@ -1013,7 +1162,9 @@ export const App: React.FC = () => {
               tokensJson={tokensJson}
               zoom={viewport.zoom}
               propertyLabels={propertyLabels}
+              showRulers={showRulers}
               onTogglePropertyLabels={() => setPropertyLabels((v) => !v)}
+              onToggleRulers={() => setShowRulers((v) => !v)}
               onZoomIn={() => setViewport((v) => ({ ...v, zoom: Math.min(8, v.zoom * 1.2) }))}
               onZoomOut={() => setViewport((v) => ({ ...v, zoom: Math.max(0.1, v.zoom / 1.2) }))}
               onZoom100={() => setViewport((v) => ({ ...v, zoom: 1 }))}
@@ -1021,16 +1172,27 @@ export const App: React.FC = () => {
               onPatchNode={(node_id, patch) =>
                 void dispatch({ type: 'UPDATE_NODE', node_id, patch, record_history: true })
               }
+              onBatchPatchNodes={(updates) =>
+                void dispatch({ type: 'BATCH_UPDATE_NODES', updates, record_history: true })
+              }
+              onDispatch={dispatch}
               onSetPageBackground={(hex) =>
                 void dispatch({ type: 'SET_PAGE_BACKGROUND', color: hexToColor(hex) })
               }
               onAlign={(align) => void dispatch({ type: 'ALIGN_NODES', node_ids: selectedIds, align })}
+              onAlignToParent={(node_id, align) =>
+                void dispatch({ type: 'ALIGN_TO_PARENT', node_id, align })
+              }
               onDistribute={(axis) =>
                 void dispatch({ type: 'DISTRIBUTE_NODES', node_ids: selectedIds, axis })
               }
               onMakeComponent={(node_id) => void dispatch({ type: 'CREATE_COMPONENT', node_id })}
-              onSaveAs={() => void bridge?.save(true).then(() => refreshState())}
+              onOpenVariablesModal={() => setVariablesModalOpen(true)}
+              onSaveAs={() => void handleSave(true)}
               onExportSvg={() => void bridge?.exportSvgDialog()}
+              onExportNodeSvg={(nodeId, name) =>
+                void bridge?.exportNodeSvgDialog?.(nodeId, name)
+              }
               onExportPng={() => void handleExportPng()}
               onExportTokens={() => void bridge?.exportTokensDialog()}
               onPlayPrototype={() => setPlayingPrototype(true)}
@@ -1044,9 +1206,9 @@ export const App: React.FC = () => {
         <ContextMenu
           menu={contextMenu}
           nodes={activePage.nodes}
-          hasClipboard={clipboardNodes.length > 0}
+          hasClipboard={hasClipboard}
           onClose={() => setContextMenu(null)}
-          onCopy={handleCopy}
+          onCopy={() => void handleCopy()}
           onPaste={() => void handlePaste()}
           onDuplicate={() =>
             void dispatch({ type: 'DUPLICATE_NODES', node_ids: contextMenu.targetIds })
@@ -1095,6 +1257,72 @@ export const App: React.FC = () => {
 
       {quickActionsOpen && (
         <QuickActionsModal actions={quickActions} onClose={() => setQuickActionsOpen(false)} />
+      )}
+
+      {variablesModalOpen && (
+        <VariablesModal
+          collections={state.document.collections}
+          onDispatch={dispatch}
+          onClose={() => setVariablesModalOpen(false)}
+        />
+      )}
+
+      {fileBrowserTab && (
+        <FileBrowserModal
+          initialTab={fileBrowserTab}
+          currentFilePath={state.filePath}
+          documentName={state.document.name}
+          versions={state.document.versions ?? []}
+          recentFiles={recentFiles}
+          onNewBlank={() =>
+            void bridge?.newBlank('Untitled').then(async (s) => {
+              setState(s);
+              await syncAssets();
+              setSelectedIds([]);
+              setViewport({ x: -40, y: -40, zoom: 1 });
+            })
+          }
+          onNewStarter={() =>
+            void bridge?.newStarter().then(async (s) => {
+              setState(s);
+              await syncAssets();
+              setSelectedIds([]);
+              setViewport({ x: -24, y: -22, zoom: 0.62 });
+            })
+          }
+          onOpenDialog={() =>
+            void bridge?.openDialog().then(async (s) => {
+              if (s) {
+                setState(s);
+                await syncAssets();
+                setSelectedIds([]);
+              }
+            })
+          }
+          onOpenRecent={(filePath) =>
+            void bridge?.openPath?.(filePath).then(async (s) => {
+              if (s) {
+                setState(s);
+                await syncAssets();
+                setSelectedIds([]);
+              }
+            })
+          }
+          onCreateSnapshot={(label) =>
+            void dispatch({
+              type: 'CREATE_VERSION_SNAPSHOT',
+              label,
+              created_at: new Date().toISOString(),
+            })
+          }
+          onRestoreSnapshot={(version_id) =>
+            void dispatch({ type: 'RESTORE_VERSION_SNAPSHOT', version_id })
+          }
+          onDeleteSnapshot={(version_id) =>
+            void dispatch({ type: 'DELETE_VERSION_SNAPSHOT', version_id })
+          }
+          onClose={() => setFileBrowserTab(null)}
+        />
       )}
     </div>
   );

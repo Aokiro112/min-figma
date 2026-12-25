@@ -37,6 +37,7 @@ export const SHORTCUT_LIST: ShortcutDef[] = [
   { id: 'pan-hold', label: 'Pan canvas (hold)', keys: 'Space + Drag', category: 'View' },
   { id: 'tool-select', label: 'Select / Move', keys: 'V', category: 'Tools' },
   { id: 'tool-hand', label: 'Hand / Pan', keys: 'H', category: 'Tools' },
+  { id: 'tool-scale', label: 'Scale', keys: 'K', category: 'Tools' },
   { id: 'tool-frame', label: 'Frame', keys: 'F', category: 'Tools' },
   { id: 'tool-section', label: 'Section', keys: 'Shift + S', category: 'Tools' },
   { id: 'tool-rect', label: 'Rectangle', keys: 'R', category: 'Tools' },
@@ -47,6 +48,7 @@ export const SHORTCUT_LIST: ShortcutDef[] = [
   { id: 'tool-pencil', label: 'Pencil (Freehand)', keys: 'Shift + P', category: 'Tools' },
   { id: 'tool-text', label: 'Text', keys: 'T', category: 'Tools' },
   { id: 'tool-comment', label: 'Comment', keys: 'C', category: 'Tools' },
+  { id: 'toggle-rulers', label: 'Toggle Rulers', keys: 'Shift + R', category: 'View' },
   { id: 'play', label: 'Play Prototype', keys: 'Ctrl/Cmd + Enter', category: 'View' },
 ];
 
@@ -62,6 +64,7 @@ export function matchToolShortcut(e: KeyboardEvent): ToolKind | null {
   const map: Record<string, ToolKind> = {
     v: 'select',
     h: 'hand',
+    k: 'scale',
     f: 'frame',
     r: 'rectangle',
     o: 'ellipse',

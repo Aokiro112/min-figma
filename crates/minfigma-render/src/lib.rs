@@ -3,8 +3,9 @@ use minfigma_geom::{
     star_points,
 };
 use minfigma_model::{
-    Color, CornerRadii, Document, Effect, GradientStop, Node, NodeId, NodeKind, Page, Paint,
-    StrokeAlign, StrokeCap, StrokeJoin, TextStyle,
+    BlendMode, Color, CornerRadii, Document, Effect, GradientStop, ImageScaleMode, Node, NodeId,
+    NodeKind, Page, Paint, StrokeAlign, StrokeCap, StrokeJoin, TextAutoResize, TextDecoration,
+    TextStyle,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -55,6 +56,7 @@ pub struct ResolvedShadow {
     pub offset_x: f64,
     pub offset_y: f64,
     pub blur: f64,
+    pub spread: f64,
     pub inner: bool,
 }
 
@@ -103,7 +105,10 @@ pub enum RenderCommand {
         width: f64,
         height: f64,
         rotation_deg: f64,
+        flip_x: bool,
+        flip_y: bool,
         opacity: f64,
+        blend_mode: BlendMode,
         blur_px: f64,
         fills: Vec<ResolvedPaint>,
         strokes: Vec<ResolvedStroke>,
@@ -111,6 +116,9 @@ pub enum RenderCommand {
         geometry: RenderGeometry,
         text: Option<String>,
         text_style: Option<TextStyle>,
+        text_auto_resize: TextAutoResize,
+        text_decoration: TextDecoration,
+        image_scale_mode: ImageScaleMode,
         is_frame_label: bool,
         frame_label_color: String,
     },
@@ -210,13 +218,14 @@ fn emit_subtree(
                 offset_x,
                 offset_y,
                 blur,
+                spread,
                 visible: true,
-                ..
             } => shadows.push(ResolvedShadow {
                 css: color.to_css_rgba(),
                 offset_x: *offset_x,
                 offset_y: *offset_y,
                 blur: *blur,
+                spread: *spread,
                 inner: false,
             }),
             Effect::InnerShadow {
@@ -224,13 +233,14 @@ fn emit_subtree(
                 offset_x,
                 offset_y,
                 blur,
+                spread,
                 visible: true,
-                ..
             } => shadows.push(ResolvedShadow {
                 css: color.to_css_rgba(),
                 offset_x: *offset_x,
                 offset_y: *offset_y,
                 blur: *blur,
+                spread: *spread,
                 inner: true,
             }),
             Effect::LayerBlur {
@@ -263,12 +273,32 @@ fn emit_subtree(
         })
         .collect();
 
-    let geometry = build_render_geometry(page, node, transforms);
+    let mut effective_node = node.clone();
+    if let Some(vid) = node.bound_variables.get("corner_radius") {
+        if let Some(r) = doc.resolve_number_variable(vid) {
+            effective_node.corner_radii = CornerRadii::uniform(r.max(0.0));
+        }
+    }
+    let resolved_opacity = node
+        .bound_variables
+        .get("opacity")
+        .and_then(|vid| doc.resolve_number_variable(vid))
+        .map(|v| (v / 100.0).clamp(0.0, 1.0))
+        .unwrap_or(node.opacity);
+    let resolved_text = node
+        .bound_variables
+        .get("text")
+        .and_then(|vid| doc.resolve_string_variable(vid))
+        .map(|s| s.to_string())
+        .or_else(|| node.text.clone());
+
+    let geometry = build_render_geometry(page, &effective_node, transforms);
 
     let is_container = matches!(
         node.kind,
         NodeKind::Frame
             | NodeKind::Section
+            | NodeKind::Slice
             | NodeKind::Component
             | NodeKind::ComponentSet
             | NodeKind::Instance
@@ -278,6 +308,7 @@ fn emit_subtree(
     let frame_label_color = match node.kind {
         NodeKind::Component | NodeKind::ComponentSet | NodeKind::Instance => "#8B80FF".to_string(),
         NodeKind::Slide => "#E6A94A".to_string(),
+        NodeKind::Slice => "#35B881".to_string(),
         NodeKind::Section => "#C2C3CE".to_string(),
         _ => "#9294A3".to_string(),
     };
@@ -291,14 +322,20 @@ fn emit_subtree(
         width: node.width,
         height: node.height,
         rotation_deg: node.rotation_deg,
-        opacity: node.opacity,
+        flip_x: node.flip_x,
+        flip_y: node.flip_y,
+        opacity: resolved_opacity,
+        blend_mode: node.blend_mode,
         blur_px,
         fills,
         strokes,
         shadows,
         geometry,
-        text: node.text.clone(),
+        text: resolved_text,
         text_style: node.text_style.clone(),
+        text_auto_resize: node.text_auto_resize,
+        text_decoration: node.text_decoration,
+        image_scale_mode: node.image_scale_mode,
         is_frame_label: is_container && node.parent_id.is_none(),
         frame_label_color,
     });
@@ -313,7 +350,7 @@ fn emit_subtree(
             width: node.width,
             height: node.height,
             rotation_deg: node.rotation_deg,
-            radii: node.corner_radii,
+            radii: effective_node.corner_radii,
         });
     }
 
@@ -509,6 +546,7 @@ mod tests {
     #[test]
     fn culls_offscreen_nodes_and_resolves_variables() {
         let mut doc = Document::new("Render Test");
+        doc.collections = minfigma_model::default_starter_collections();
         let mut visible = Node::new(
             "v1".into(),
             "OnScreen",

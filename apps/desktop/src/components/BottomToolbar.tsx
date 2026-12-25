@@ -5,11 +5,13 @@ import {
   Circle,
   Code2,
   Combine,
+  Crop,
   Frame,
   Hand,
   Hexagon,
   ImagePlus,
   LayoutGrid,
+  Maximize2,
   MessageSquarePlus,
   Minus,
   MousePointer2,
@@ -60,8 +62,10 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
     return () => window.removeEventListener('pointerdown', close);
   }, [openMenu]);
 
-  const moveIcon = tool === 'hand' ? <Hand size={15} /> : <MousePointer2 size={15} />;
-  const regionIcon = tool === 'section' ? <LayoutGrid size={15} /> : <Frame size={15} />;
+  const moveIcon =
+    tool === 'hand' ? <Hand size={15} /> : tool === 'scale' ? <Maximize2 size={15} /> : <MousePointer2 size={15} />;
+  const regionIcon =
+    tool === 'section' ? <LayoutGrid size={15} /> : tool === 'slice' ? <Crop size={15} /> : <Frame size={15} />;
   const shapeIcon =
     tool === 'ellipse' ? (
       <Circle size={15} />
@@ -88,8 +92,8 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
       <MessageSquarePlus size={15} />
     );
 
-  const isMoveActive = tool === 'select' || tool === 'hand';
-  const isRegionActive = tool === 'frame' || tool === 'section';
+  const isMoveActive = tool === 'select' || tool === 'hand' || tool === 'scale';
+  const isRegionActive = tool === 'frame' || tool === 'section' || tool === 'slice';
   const isShapeActive =
     tool === 'rectangle' ||
     tool === 'ellipse' ||
@@ -109,9 +113,19 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
           <button
             type="button"
             className={`tool-btn${isMoveActive ? ' active' : ''}`}
-            title={tool === 'hand' ? 'Hand / Pan (H)' : 'Move / Select (V)'}
-            aria-label={tool === 'hand' ? 'Hand (H)' : 'Select (V)'}
-            onClick={() => onSetTool(tool === 'hand' ? 'hand' : 'select')}
+            title={
+              tool === 'hand'
+                ? 'Hand / Pan (H)'
+                : tool === 'scale'
+                  ? 'Scale (K)'
+                  : 'Move / Select (V)'
+            }
+            aria-label={
+              tool === 'hand' ? 'Hand (H)' : tool === 'scale' ? 'Scale (K)' : 'Select (V)'
+            }
+            onClick={() =>
+              onSetTool(tool === 'hand' ? 'hand' : tool === 'scale' ? 'scale' : 'select')
+            }
           >
             {moveIcon}
           </button>
@@ -158,6 +172,19 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
                 </span>
                 <span className="menu-shortcut">H</span>
               </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onSetTool('scale');
+                  setOpenMenu(null);
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Maximize2 size={13} /> Scale
+                </span>
+                <span className="menu-shortcut">K</span>
+              </button>
             </div>
           )}
         </div>
@@ -167,9 +194,23 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
           <button
             type="button"
             className={`tool-btn${isRegionActive ? ' active' : ''}`}
-            title={tool === 'section' ? 'Section (Shift+S)' : 'Frame (F)'}
-            aria-label={tool === 'section' ? 'Section (Shift+S)' : 'Frame (F)'}
-            onClick={() => onSetTool(tool === 'section' ? 'section' : 'frame')}
+            title={
+              tool === 'section'
+                ? 'Section (Shift+S)'
+                : tool === 'slice'
+                  ? 'Slice'
+                  : 'Frame (F)'
+            }
+            aria-label={
+              tool === 'section'
+                ? 'Section (Shift+S)'
+                : tool === 'slice'
+                  ? 'Slice'
+                  : 'Frame (F)'
+            }
+            onClick={() =>
+              onSetTool(tool === 'section' ? 'section' : tool === 'slice' ? 'slice' : 'frame')
+            }
           >
             {regionIcon}
           </button>
@@ -215,6 +256,18 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
                   <LayoutGrid size={13} /> Section
                 </span>
                 <span className="menu-shortcut">Shift+S</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onSetTool('slice');
+                  setOpenMenu(null);
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Crop size={13} /> Slice
+                </span>
               </button>
             </div>
           )}

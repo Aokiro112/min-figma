@@ -16,7 +16,7 @@ impl NativeStudio {
     #[napi(constructor)]
     pub fn new() -> Self {
         Self {
-            engine: Mutex::new(Engine::new_starter()),
+            engine: Mutex::new(Engine::new_blank("Untitled")),
         }
     }
 
@@ -86,6 +86,24 @@ impl NativeStudio {
             .lock()
             .map_err(|e| Error::from_reason(e.to_string()))?;
         state_json(&eng)
+    }
+
+    #[napi]
+    pub fn get_light_state_json(&self) -> Result<String> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        light_state_json(&eng)
+    }
+
+    #[napi]
+    pub fn get_assets_json(&self) -> Result<String> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        serde_json::to_string(&eng.document.assets).map_err(|e| Error::from_reason(e.to_string()))
     }
 
     #[napi]
@@ -171,6 +189,71 @@ impl NativeStudio {
     }
 
     #[napi]
+    pub fn hit_test_ex(
+        &self,
+        wx: f64,
+        wy: f64,
+        deep_select: bool,
+        scope_id: Option<String>,
+    ) -> Result<Option<String>> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(eng.hit_test_ex(wx, wy, deep_select, scope_id.as_deref()))
+    }
+
+    #[napi]
+    pub fn find_drop_container(
+        &self,
+        wx: f64,
+        wy: f64,
+        exclude_ids: Vec<String>,
+    ) -> Result<Option<String>> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(eng.find_drop_container(wx, wy, &exclude_ids))
+    }
+
+    #[napi]
+    pub fn serialize_nodes_bundle(&self, node_ids: Vec<String>) -> Result<String> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        eng.serialize_nodes_bundle(&node_ids)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn paste_nodes_bundle(
+        &self,
+        bundle_json: String,
+        offset_x: f64,
+        offset_y: f64,
+    ) -> Result<String> {
+        let mut eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let outcome = eng
+            .paste_nodes_bundle(&bundle_json, offset_x, offset_y)
+            .map_err(Error::from_reason)?;
+        serde_json::to_string(&outcome).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub fn export_node_svg(&self, node_id: String) -> Result<Option<String>> {
+        let eng = self
+            .engine
+            .lock()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(eng.export_node_svg(&node_id))
+    }
+
+    #[napi]
     pub fn hit_test_box(&self, x: f64, y: f64, width: f64, height: f64) -> Result<Vec<String>> {
         let eng = self
             .engine
@@ -229,11 +312,29 @@ impl NativeStudio {
 }
 
 fn state_json(eng: &Engine) -> Result<String> {
+    let stats = eng.document_stats();
     serde_json::to_string(&json!({
         "document": eng.document,
         "filePath": eng.file_path.as_ref().map(|p| p.to_string_lossy().to_string()),
         "dirty": eng.dirty,
         "revision": eng.revision,
+        "stats": stats,
+    }))
+    .map_err(|e| Error::from_reason(e.to_string()))
+}
+
+fn light_state_json(eng: &Engine) -> Result<String> {
+    let stats = eng.document_stats();
+    let mut doc_val = serde_json::to_value(&eng.document).map_err(|e| Error::from_reason(e.to_string()))?;
+    if let Some(obj) = doc_val.as_object_mut() {
+        obj.remove("assets");
+    }
+    serde_json::to_string(&json!({
+        "document": doc_val,
+        "filePath": eng.file_path.as_ref().map(|p| p.to_string_lossy().to_string()),
+        "dirty": eng.dirty,
+        "revision": eng.revision,
+        "stats": stats,
     }))
     .map_err(|e| Error::from_reason(e.to_string()))
 }

@@ -145,7 +145,11 @@ describe('MIN-FIGMA Desktop Studio (UI3 Architecture)', () => {
 
     // Navigation rail switching
     fireEvent.click(screen.getByRole('button', { name: 'Plugins & MCP (Alt+3)' }));
-    expect(screen.getByText('Plugin Manifest Validator')).toBeTruthy();
+    expect(screen.getByText('Sandboxed Plugin Host')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Variables & Modes' }));
+    fireEvent.click(screen.getByRole('button', { name: /Open Table/i }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Variables Manager' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     fireEvent.click(screen.getByRole('button', { name: 'File, Pages & Layers (Alt+1)' }));
 
     // Select node in layer tree -> Inspector updates -> Toggle Dev Mode in toolbar
@@ -159,5 +163,47 @@ describe('MIN-FIGMA Desktop Studio (UI3 Architecture)', () => {
     fireEvent.click(within(inspectorTablist).getByRole('tab', { name: 'Prototype' }));
     fireEvent.click(screen.getByRole('button', { name: /Launch Prototype Player/i }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Prototype Player' })).toBeTruthy());
+  });
+
+  it('supports blank empty state and opens File Browser & Version History', async () => {
+    const mock = makeMockBridge();
+    const blankState: StudioState = {
+      document: {
+        schema_version: 1,
+        id: 'doc_blank',
+        name: 'Untitled',
+        active_page_id: 'page_blank',
+        pages: [
+          {
+            id: 'page_blank',
+            name: 'Page 1',
+            background: { r: 0.09, g: 0.098, b: 0.137, a: 1 },
+            root_ids: [],
+            comments: [],
+            nodes: {},
+          },
+        ],
+        collections: [],
+        styles: [],
+        assets: {},
+        versions: [],
+      },
+      filePath: null,
+      dirty: false,
+      revision: 1,
+      stats: { total_nodes: 0, active_page_nodes: 0, page_count: 1, estimated_bytes: 280 },
+    };
+    mock.getState = vi.fn(async () => blankState);
+    window.minFigma = mock;
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByDisplayValue('Untitled')).toBeTruthy());
+    expect(screen.getByText(/Clean Canvas — Page 1/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'MIN-FIGMA Main Menu' }));
+    fireEvent.click(screen.getByText(/File Browser & Templates/i));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'File Browser and Version History' })).toBeTruthy(),
+    );
   });
 });

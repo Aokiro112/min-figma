@@ -8,7 +8,7 @@ use std::path::Path;
 pub fn run_mcp_stdio(doc_path: Option<&Path>) -> Result<(), String> {
     let mut engine = match doc_path {
         Some(p) if p.exists() => Engine::open_file(p).map_err(|e| e.to_string())?,
-        _ => Engine::new_starter(),
+        _ => Engine::new_blank("Untitled"),
     };
 
     let stdin = io::stdin();

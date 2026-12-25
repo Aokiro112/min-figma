@@ -9,6 +9,8 @@ use minfigma_model::{
 /// Components/Instances, Variable Modes, Prototyping, Comments, Whiteboarding, and Slides.
 pub fn starter_showcase() -> Document {
     let mut doc = Document::new("MIN-FIGMA Starter");
+    doc.collections = minfigma_model::default_starter_collections();
+    doc.styles = minfigma_model::default_starter_styles();
     let page1_id = doc.active_page_id.clone();
 
     if let Some(p1) = doc.pages.get_mut(0) {

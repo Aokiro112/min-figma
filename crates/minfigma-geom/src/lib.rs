@@ -128,23 +128,48 @@ pub fn node_world_bounds(node: &Node, world: Affine) -> Bounds {
 
 /// Top-most hit test in world coordinates (ignores hidden/locked nodes unless `include_locked` is true).
 pub fn hit_test_point(page: &Page, wx: f64, wy: f64, include_locked: bool) -> Option<NodeId> {
-    let transforms = compute_world_transforms(page);
-    let mut hit: Option<NodeId> = None;
-
-    for root_id in page.root_ids.iter().rev() {
-        if let Some(found) = hit_test_subtree(page, root_id, wx, wy, include_locked, &transforms) {
-            hit = Some(found);
-            break;
-        }
-    }
-    hit
+    hit_test_point_ex(page, wx, wy, true, None, include_locked)
 }
 
+/// Figma-accurate hit testing:
+/// - When `deep_select` is false, clicking inside a Group or Instance selects the Group/Instance
+///   unless `scope_id` is already inside it.
+/// - Top-level container labels (Frame, Section, Component, Slide, Slice) are hit-testable above the box.
+pub fn hit_test_point_ex(
+    page: &Page,
+    wx: f64,
+    wy: f64,
+    deep_select: bool,
+    scope_id: Option<&str>,
+    include_locked: bool,
+) -> Option<NodeId> {
+    let transforms = compute_world_transforms(page);
+
+    for root_id in page.root_ids.iter().rev() {
+        if let Some(found) = hit_test_subtree(
+            page,
+            root_id,
+            wx,
+            wy,
+            deep_select,
+            scope_id,
+            include_locked,
+            &transforms,
+        ) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
 fn hit_test_subtree(
     page: &Page,
     node_id: &str,
     wx: f64,
     wy: f64,
+    deep_select: bool,
+    scope_id: Option<&str>,
     include_locked: bool,
     transforms: &HashMap<NodeId, Affine>,
 ) -> Option<NodeId> {
@@ -156,14 +181,52 @@ fn hit_test_subtree(
     let world = transforms.get(node_id).copied().unwrap_or(Affine::IDENTITY);
     let local = world.inverse() * Point::new(wx, wy);
 
-    // If container clips content and point is outside container, skip children.
-    let inside_local = point_in_node_local(node, local.x, local.y);
+    // Hit test top-level Frame/Section/Component/Slide label above top-left corner
+    let is_labeled_container = matches!(
+        node.kind,
+        NodeKind::Frame
+            | NodeKind::Section
+            | NodeKind::Slice
+            | NodeKind::Component
+            | NodeKind::ComponentSet
+            | NodeKind::Instance
+            | NodeKind::Slide
+    ) && node.parent_id.is_none();
+
+    if is_labeled_container
+        && (!node.locked || include_locked)
+        && local.x >= 0.0
+        && local.x <= (node.name.len() as f64 * 7.5 + 16.0).max(60.0)
+        && local.y >= -22.0
+        && local.y <= 0.0
+    {
+        return Some(node.id.clone());
+    }
+
+    let inside_local = point_in_node_local(page, node, local.x, local.y, wx, wy, transforms);
     if node.clip_content && !inside_local {
         return None;
     }
 
+    let is_atomic_group = matches!(node.kind, NodeKind::Group | NodeKind::Instance)
+        && !deep_select
+        && scope_id != Some(node.id.as_str())
+        && !is_ancestor_of(page, &node.id, scope_id);
+
     for cid in node.children.iter().rev() {
-        if let Some(found) = hit_test_subtree(page, cid, wx, wy, include_locked, transforms) {
+        if let Some(found) = hit_test_subtree(
+            page,
+            cid,
+            wx,
+            wy,
+            deep_select,
+            scope_id,
+            include_locked,
+            transforms,
+        ) {
+            if is_atomic_group && (!node.locked || include_locked) {
+                return Some(node.id.clone());
+            }
             return Some(found);
         }
     }
@@ -174,7 +237,82 @@ fn hit_test_subtree(
     None
 }
 
-fn point_in_node_local(node: &Node, lx: f64, ly: f64) -> bool {
+fn is_ancestor_of(page: &Page, ancestor_id: &str, descendant_id: Option<&str>) -> bool {
+    let mut cur = descendant_id;
+    while let Some(id) = cur {
+        if id == ancestor_id {
+            return true;
+        }
+        cur = page.nodes.get(id).and_then(|n| n.parent_id.as_deref());
+    }
+    false
+}
+
+/// Finds the top-most container (Frame, Section, Component, Slide) containing world point (wx, wy),
+/// excluding any nodes in `exclude_ids` or their descendants.
+pub fn find_drop_container(
+    page: &Page,
+    wx: f64,
+    wy: f64,
+    exclude_ids: &[NodeId],
+) -> Option<NodeId> {
+    let transforms = compute_world_transforms(page);
+    for root_id in page.root_ids.iter().rev() {
+        if let Some(found) = find_container_in_subtree(page, root_id, wx, wy, exclude_ids, &transforms) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_container_in_subtree(
+    page: &Page,
+    node_id: &str,
+    wx: f64,
+    wy: f64,
+    exclude_ids: &[NodeId],
+    transforms: &HashMap<NodeId, Affine>,
+) -> Option<NodeId> {
+    if exclude_ids.iter().any(|id| id == node_id) {
+        return None;
+    }
+    let node = page.nodes.get(node_id)?;
+    if !node.visible || node.locked {
+        return None;
+    }
+    let is_container = matches!(
+        node.kind,
+        NodeKind::Frame
+            | NodeKind::Section
+            | NodeKind::Component
+            | NodeKind::ComponentSet
+            | NodeKind::Slide
+    );
+    if !is_container {
+        return None;
+    }
+    let world = transforms.get(node_id).copied().unwrap_or(Affine::IDENTITY);
+    let local = world.inverse() * Point::new(wx, wy);
+    if local.x < 0.0 || local.x > node.width || local.y < 0.0 || local.y > node.height {
+        return None;
+    }
+    for cid in node.children.iter().rev() {
+        if let Some(deeper) = find_container_in_subtree(page, cid, wx, wy, exclude_ids, transforms) {
+            return Some(deeper);
+        }
+    }
+    Some(node.id.clone())
+}
+
+fn point_in_node_local(
+    page: &Page,
+    node: &Node,
+    lx: f64,
+    ly: f64,
+    wx: f64,
+    wy: f64,
+    transforms: &HashMap<NodeId, Affine>,
+) -> bool {
     match node.kind {
         NodeKind::Ellipse => {
             if node.width <= 0.0 || node.height <= 0.0 {
@@ -197,8 +335,90 @@ fn point_in_node_local(node: &Node, lx: f64, ly: f64) -> bool {
             }
             dist_to_segment(lx, ly, 0.0, 0.0, node.width, node.height) <= tol
         }
+        NodeKind::Polygon => {
+            let pts = regular_polygon_points(node.polygon_sides, node.width, node.height);
+            point_in_polygon(lx, ly, &pts)
+        }
+        NodeKind::Star => {
+            let pts = star_points(
+                node.polygon_sides.max(5),
+                node.star_inner_ratio,
+                node.width,
+                node.height,
+            );
+            point_in_polygon(lx, ly, &pts)
+        }
+        NodeKind::Connector => {
+            let mut sx = node.x;
+            let mut sy = node.y;
+            let mut ex = node.x + node.width;
+            let mut ey = node.y + node.height;
+            if let Some(sid) = node.connector_start_id.as_deref() {
+                if let (Some(sn), Some(st)) = (page.nodes.get(sid), transforms.get(sid)) {
+                    let sb = node_world_bounds(sn, *st);
+                    sx = sb.right();
+                    sy = sb.center_y();
+                }
+            }
+            if let Some(eid) = node.connector_end_id.as_deref() {
+                if let (Some(en), Some(et)) = (page.nodes.get(eid), transforms.get(eid)) {
+                    let eb = node_world_bounds(en, *et);
+                    ex = eb.x;
+                    ey = eb.center_y();
+                }
+            }
+            dist_to_segment(wx, wy, sx, sy, ex, ey) <= 10.0
+        }
+        NodeKind::Vector => {
+            if let Some(net) = &node.vector_network {
+                for reg in &net.regions {
+                    for lp in &reg.loops {
+                        let pts: Vec<[f64; 2]> = lp
+                            .iter()
+                            .filter_map(|&idx| net.vertices.get(idx))
+                            .map(|v| [v.x, v.y])
+                            .collect();
+                        if pts.len() >= 3 && point_in_polygon(lx, ly, &pts) {
+                            return true;
+                        }
+                    }
+                }
+                for seg in &net.segments {
+                    let pts = flatten_segment(net, seg, 1.0);
+                    for w in pts.windows(2) {
+                        if dist_to_segment(lx, ly, w[0][0], w[0][1], w[1][0], w[1][1]) <= 6.0 {
+                            return true;
+                        }
+                    }
+                }
+                false
+            } else {
+                lx >= 0.0 && lx <= node.width && ly >= 0.0 && ly <= node.height
+            }
+        }
         _ => lx >= 0.0 && lx <= node.width && ly >= 0.0 && ly <= node.height,
     }
+}
+
+fn point_in_polygon(px: f64, py: f64, pts: &[[f64; 2]]) -> bool {
+    if pts.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = pts.len() - 1;
+    for i in 0..pts.len() {
+        let xi = pts[i][0];
+        let yi = pts[i][1];
+        let xj = pts[j][0];
+        let yj = pts[j][1];
+        let intersect = ((yi > py) != (yj > py))
+            && (px < (xj - xi) * (py - yi) / ((yj - yi).abs().max(1e-9) * (yj - yi).signum()) + xi);
+        if intersect {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }
 
 fn dist_to_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
@@ -739,5 +959,32 @@ mod tests {
         assert!((dy - 0.0).abs() < 1e-6);
         assert_eq!(guides.len(), 1);
         assert!(guides[0].vertical);
+    }
+
+    #[test]
+    fn hit_test_ex_respects_groups_deep_select_and_frame_labels() {
+        let mut page = Page::new("p1", "Page 1");
+        let frame = Node::new("f1".into(), "Card Frame", NodeKind::Frame, 100.0, 100.0, 200.0, 200.0);
+        let group = Node::new("g1".into(), "Group", NodeKind::Group, 10.0, 10.0, 80.0, 80.0);
+        let child = Node::new("c1".into(), "Inner", NodeKind::Rectangle, 5.0, 5.0, 40.0, 40.0);
+        page.insert_node(frame, None);
+        page.insert_node(group, Some("f1"));
+        page.insert_node(child, Some("g1"));
+
+        // Clicking inside group selects group first when deep_select is false
+        assert_eq!(
+            hit_test_point_ex(&page, 125.0, 125.0, false, None, false).as_deref(),
+            Some("g1")
+        );
+        // Deep select (Ctrl+Click) selects inner rect
+        assert_eq!(
+            hit_test_point_ex(&page, 125.0, 125.0, true, None, false).as_deref(),
+            Some("c1")
+        );
+        // Clicking Frame label above top-left selects frame
+        assert_eq!(
+            hit_test_point_ex(&page, 115.0, 90.0, false, None, false).as_deref(),
+            Some("f1")
+        );
     }
 }

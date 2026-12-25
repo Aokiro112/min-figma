@@ -18,7 +18,21 @@ Captured via `rea capture-browser-scenario` (Chromium 160.0.8195.19):
   - Observed structure: Leftmost vertical Navigation Bar (`App Menu`, `File`, `Assets`, `Tools/Plugins`, `Variables`, `Search`, `Comments`, bottom `Notifications/Status`) paired with dynamic Left Sidebar (`File Header + Minimize UI`, `Pages` with `+`, `Layers` with `Collapse all` & nested tree).
 - **Right Sidebar (Properties Panel):** `https://help.figma.com/hc/en-us/articles/360039832014-Design-prototype-and-explore-layer-properties-in-the-right-sidebar`
   - Observed structure: Top collaboration/share/present/zoom row, `Design` / `Prototype` tabs (plus `Dev Mode` inspection when `</>` toggle is active), Object header with `Create Component` & `Dev` quick toggle, `Position` (alignment bar + X/Y + rotation + flip), `Layout` (Auto Layout mode + W/H + Clip content), `Appearance` (Opacity + Corner radius), `Typography`, `Fill`, `Stroke`, `Effects`, `Export`.
-- **Limitation recorded:** Direct `figma.com/community/file/...` navigation returned CloudFront HTTP 403 (`Request blocked`) to automated headless Chromium; no anti-bot bypass was attempted. Public `help.figma.com` UI3 guides and annotated UI3 figures provided complete structural evidence.
+- **Variables View (`left-nav-variables.png`)**: Full spreadsheet table modal (`Collections` sidebar, `Name`, mode columns, `+` mode/variable actions, search bar) for `Color`, `Number`, `String`, and `Boolean` tokens.
+- **Right Sidebar (`properties-panel`)**: Object header (`Frame ⌄`, `</>`, `❖`), `Position` (two 3-button alignment strips: Left/CenterH/Right and Top/CenterV/Bottom, `X`, `Y`, `∠`, Rotate/Flip H/V, Constraints toggle), `Layout` (Freeform/Vertical/Horizontal/Grid, `W`, `H`, Aspect Lock, `Clip content`), `Appearance` (Opacity, Corner Radius + Independent corners, Blend Mode), `Typography`, multi-layer `Fill`/`Stroke`/`Effects`, `Export`, plus `Prototype settings` & `Flows` on the Prototype tab.
+
+## 3. Feature Parity Checklist (Clean-Room Implementation Status)
+
+- [x] Blank-first document workflow + Recent Files browser + Version History snapshots
+- [x] 5-region UI3 shell (NavRail, dynamic LeftSidebar, 100% CanvasStage, RightInspector, Floating BottomToolbar)
+- [x] Pages CRUD + Drag-and-drop nested Layers tree + Inline rename + Lock/Hide
+- [x] Multi-object select, move, resize, rotate, scale (`K`), smart snap guides, rulers (`Shift+R`), `Alt` measurement guides
+- [x] Automatic Frame containment & drag reparenting + Group/Instance scope drilling
+- [x] Bezier Pen (`P`), Vector Node Edit mode, smoothed Pencil (`Shift+P`), Boolean ops (`i_overlay`)
+- [x] Taffy Flexbox/Grid Auto Layout (individual padding, wrap, absolute child, Hug/Fill/Fixed, Constraints)
+- [x] Variables Manager table + Modes + Shared Styles + Component Sets (Variants) + Detach/Reset/Swap
+- [x] Prototype canvas noodle wiring, Device frames, Transitions/Smart Animate, Interactive Player
+- [x] Dev Mode CSS, bound tokens, implementation notes, resource links, SVG/PNG/Tokens export, Sandboxed Plugin Runner, MCP stdio server
 
 ---
 

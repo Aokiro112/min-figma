@@ -464,12 +464,112 @@ pub struct DevAnnotation {
     pub links: Vec<DevResourceLink>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BlendMode {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    HardLight,
+    SoftLight,
+    Difference,
+    Exclusion,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TextAutoResize {
+    #[default]
+    Fixed,
+    AutoWidth,
+    AutoHeight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TextDecoration {
+    #[default]
+    None,
+    Underline,
+    Strikethrough,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ImageScaleMode {
+    #[default]
+    Fill,
+    Fit,
+    Crop,
+    Tile,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AppliedStyles {
+    #[serde(default)]
+    pub fill_style_id: Option<String>,
+    #[serde(default)]
+    pub text_style_id: Option<String>,
+    #[serde(default)]
+    pub effect_style_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrototypeSettings {
+    #[serde(default = "default_proto_device")]
+    pub device: String,
+    #[serde(default = "default_proto_orientation")]
+    pub orientation: String,
+    #[serde(default = "default_proto_bg")]
+    pub background: Color,
+    #[serde(default)]
+    pub starting_frame_id: Option<NodeId>,
+}
+
+fn default_proto_device() -> String {
+    "NONE".to_string()
+}
+
+fn default_proto_orientation() -> String {
+    "PORTRAIT".to_string()
+}
+
+fn default_proto_bg() -> Color {
+    Color::rgba(0.09, 0.098, 0.137, 1.0)
+}
+
+impl Default for PrototypeSettings {
+    fn default() -> Self {
+        Self {
+            device: default_proto_device(),
+            orientation: default_proto_orientation(),
+            background: default_proto_bg(),
+            starting_frame_id: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DocumentVersion {
+    pub id: String,
+    pub label: String,
+    pub created_at: String,
+    pub snapshot_json: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum NodeKind {
     Frame,
     Section,
     Group,
+    Slice,
     Rectangle,
     Ellipse,
     Line,
@@ -502,12 +602,20 @@ pub struct Node {
     pub height: f64,
     #[serde(default)]
     pub rotation_deg: f64,
+    #[serde(default)]
+    pub flip_x: bool,
+    #[serde(default)]
+    pub flip_y: bool,
+    #[serde(default)]
+    pub aspect_ratio_locked: bool,
     #[serde(default = "default_true")]
     pub visible: bool,
     #[serde(default)]
     pub locked: bool,
     #[serde(default = "default_one")]
     pub opacity: f64,
+    #[serde(default)]
+    pub blend_mode: BlendMode,
     #[serde(default)]
     pub clip_content: bool,
     #[serde(default)]
@@ -529,6 +637,12 @@ pub struct Node {
     #[serde(default)]
     pub text_style: Option<TextStyle>,
     #[serde(default)]
+    pub text_auto_resize: TextAutoResize,
+    #[serde(default)]
+    pub text_decoration: TextDecoration,
+    #[serde(default)]
+    pub image_scale_mode: ImageScaleMode,
+    #[serde(default)]
     pub vector_network: Option<VectorNetwork>,
     #[serde(default = "default_polygon_sides")]
     pub polygon_sides: u32,
@@ -538,6 +652,10 @@ pub struct Node {
     pub component_id: Option<NodeId>,
     #[serde(default)]
     pub variant_properties: BTreeMap<String, String>,
+    #[serde(default)]
+    pub bound_variables: BTreeMap<String, String>,
+    #[serde(default)]
+    pub applied_styles: AppliedStyles,
     #[serde(default)]
     pub interactions: Vec<Interaction>,
     #[serde(default)]
@@ -595,6 +713,7 @@ impl Node {
             | NodeKind::Arrow
             | NodeKind::Connector
             | NodeKind::Group
+            | NodeKind::Slice
             | NodeKind::ComponentSet => {
                 vec![]
             }
@@ -645,6 +764,19 @@ impl Node {
                 dash_pattern: vec![6.0, 4.0],
                 visible: true,
             }],
+            NodeKind::Slice => vec![Stroke {
+                paint: Paint::Solid {
+                    color: Color::from_hex("#35B881").unwrap(),
+                    variable_id: None,
+                    visible: true,
+                },
+                weight: 1.2,
+                align: StrokeAlign::Inside,
+                cap: StrokeCap::Butt,
+                join: StrokeJoin::Miter,
+                dash_pattern: vec![4.0, 4.0],
+                visible: true,
+            }],
             _ => vec![],
         };
 
@@ -659,9 +791,13 @@ impl Node {
             width: w,
             height: h,
             rotation_deg: 0.0,
+            flip_x: false,
+            flip_y: false,
+            aspect_ratio_locked: false,
             visible: true,
             locked: false,
             opacity: 1.0,
+            blend_mode: BlendMode::Normal,
             clip_content: matches!(
                 kind,
                 NodeKind::Frame | NodeKind::Component | NodeKind::Instance | NodeKind::Slide
@@ -694,11 +830,16 @@ impl Node {
                 }),
                 _ => None,
             },
+            text_auto_resize: TextAutoResize::Fixed,
+            text_decoration: TextDecoration::None,
+            image_scale_mode: ImageScaleMode::Fill,
             vector_network: None,
             polygon_sides: 3,
             star_inner_ratio: 0.45,
             component_id: None,
             variant_properties: BTreeMap::new(),
+            bound_variables: BTreeMap::new(),
+            applied_styles: AppliedStyles::default(),
             interactions: vec![],
             dev: DevAnnotation::default(),
             connector_start_id: None,
@@ -792,6 +933,8 @@ pub struct Page {
     pub root_ids: Vec<NodeId>,
     #[serde(default)]
     pub comments: Vec<CommentThread>,
+    #[serde(default)]
+    pub prototype_settings: PrototypeSettings,
 }
 
 impl Page {
@@ -803,6 +946,7 @@ impl Page {
             nodes: BTreeMap::new(),
             root_ids: vec![],
             comments: vec![],
+            prototype_settings: PrototypeSettings::default(),
         }
     }
 
@@ -851,6 +995,8 @@ pub struct Document {
     #[serde(default)]
     pub assets: BTreeMap<String, AssetEntry>,
     #[serde(default)]
+    pub versions: Vec<DocumentVersion>,
+    #[serde(default)]
     pub metadata: DocumentMetadata,
 }
 
@@ -864,9 +1010,10 @@ impl Document {
             name: name.into(),
             active_page_id: page_id,
             pages: vec![page],
-            collections: default_collections(),
-            styles: default_styles(),
+            collections: vec![],
+            styles: vec![],
             assets: BTreeMap::new(),
+            versions: vec![],
             metadata: DocumentMetadata {
                 description: "Created with MIN-FIGMA".to_string(),
                 app_version: "0.1.0".to_string(),
@@ -883,23 +1030,40 @@ impl Document {
         self.pages.iter_mut().find(|p| p.id == id)
     }
 
-    pub fn resolve_color_variable(&self, var_id: &str) -> Option<Color> {
+    pub fn resolve_variable_value(&self, var_id: &str) -> Option<&VariableValue> {
         for col in &self.collections {
             for var in &col.variables {
                 if var.id == var_id {
-                    if let Some(VariableValue::Color(c)) =
-                        var.values_by_mode.get(&col.active_mode_id)
-                    {
-                        return Some(*c);
-                    }
+                    return var.values_by_mode.get(&col.active_mode_id);
                 }
             }
         }
         None
     }
+
+    pub fn resolve_color_variable(&self, var_id: &str) -> Option<Color> {
+        match self.resolve_variable_value(var_id) {
+            Some(VariableValue::Color(c)) => Some(*c),
+            _ => None,
+        }
+    }
+
+    pub fn resolve_number_variable(&self, var_id: &str) -> Option<f64> {
+        match self.resolve_variable_value(var_id) {
+            Some(VariableValue::Number(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
+    pub fn resolve_string_variable(&self, var_id: &str) -> Option<&str> {
+        match self.resolve_variable_value(var_id) {
+            Some(VariableValue::String(s)) => Some(s.as_str()),
+            _ => None,
+        }
+    }
 }
 
-fn default_collections() -> Vec<VariableCollection> {
+pub fn default_starter_collections() -> Vec<VariableCollection> {
     let mut surface_vals = BTreeMap::new();
     surface_vals.insert(
         "mode_dark".to_string(),
@@ -964,7 +1128,7 @@ fn default_collections() -> Vec<VariableCollection> {
     }]
 }
 
-fn default_styles() -> Vec<SharedStyle> {
+pub fn default_starter_styles() -> Vec<SharedStyle> {
     vec![
         SharedStyle {
             id: "style_violet".to_string(),
@@ -1111,6 +1275,7 @@ mod tests {
     #[test]
     fn variable_mode_resolution_switches_theme() {
         let mut doc = Document::new("Themed");
+        doc.collections = default_starter_collections();
         let dark = doc.resolve_color_variable("var_accent").unwrap();
         assert_eq!(dark.to_hex(), "#7668F2");
         doc.collections[0].active_mode_id = "mode_light".to_string();

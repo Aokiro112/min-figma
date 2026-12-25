@@ -10,18 +10,34 @@ interface NativeStudioInstance {
   saveFile(filePath: string | null): string;
   writeRecovery(recoveryPath: string): boolean;
   getStateJson(): string;
+  getLightStateJson(): string;
+  getAssetsJson(): string;
   dispatchJson(commandJson: string): string;
   pushCheckpoint(): boolean;
   undo(): string | null;
   redo(): string | null;
   renderSceneJson(x: number, y: number, width: number, height: number, zoom: number): string;
   hitTest(wx: number, wy: number): string | null;
+  hitTestEx(wx: number, wy: number, deepSelect: boolean, scopeId: string | null): string | null;
   hitTestBox(x: number, y: number, width: number, height: number): string[];
+  findDropContainer(wx: number, wy: number, excludeIds: string[]): string | null;
+  serializeNodesBundle(nodeIds: string[]): string;
+  pasteNodesBundle(bundleJson: string, offsetX: number, offsetY: number): string;
   computeSnapJson(nodeId: string, x: number, y: number): string;
   inspectNodeJson(nodeId: string): string | null;
   exportSvg(pageId: string | null): string;
+  exportNodeSvg(nodeId: string): string | null;
   exportTokensJson(): string;
   validatePluginManifestJson(raw: string): string;
+}
+
+interface RecentFileEntry {
+  path: string;
+  name: string;
+  updatedAt: string;
+  byteSize: number;
+  nodeCount: number;
+  pageCount: number;
 }
 
 const require = createRequire(__filename);
@@ -90,6 +106,38 @@ function saveWindowState(win: BrowserWindow): void {
 
 function getRecoveryPath(): string {
   return path.join(app.getPath('userData'), 'recovery.minfigma');
+}
+
+function getRecentFilesPath(): string {
+  return path.join(app.getPath('userData'), 'recent-files.json');
+}
+
+function loadRecentFiles(): RecentFileEntry[] {
+  try {
+    const raw = fs.readFileSync(getRecentFilesPath(), 'utf8');
+    const parsed = JSON.parse(raw) as RecentFileEntry[];
+    return Array.isArray(parsed) ? parsed.filter((e) => e && typeof e.path === 'string' && fs.existsSync(e.path)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentFile(filePath: string, parsedState: { document?: { name?: string; pages?: unknown[] }; stats?: { total_nodes?: number; page_count?: number; estimated_bytes?: number } }): void {
+  try {
+    const list = loadRecentFiles().filter((e) => e.path !== filePath);
+    const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
+    list.unshift({
+      path: filePath,
+      name: parsedState.document?.name || path.basename(filePath, '.minfigma'),
+      updatedAt: new Date().toISOString(),
+      byteSize: stat ? stat.size : (parsedState.stats?.estimated_bytes ?? 0),
+      nodeCount: parsedState.stats?.total_nodes ?? 0,
+      pageCount: parsedState.stats?.page_count ?? (parsedState.document?.pages?.length ?? 1),
+    });
+    fs.writeFileSync(getRecentFilesPath(), JSON.stringify(list.slice(0, 20), null, 2), 'utf8');
+  } catch {
+    // ignore recent file persistence errors
+  }
 }
 
 function parseOpenArg(argv: string[]): string | null {
@@ -215,10 +263,20 @@ function clearRecoveryFile(): void {
 
 function registerIpc(): void {
   ipcMain.handle('studio:getState', () => JSON.parse(studio.getStateJson()));
+  ipcMain.handle('studio:getLightState', () => JSON.parse(studio.getLightStateJson()));
+  ipcMain.handle('studio:getAssets', () => JSON.parse(studio.getAssetsJson()));
+
+  ipcMain.handle('studio:getRecentFiles', () => loadRecentFiles());
+  ipcMain.handle('studio:openPath', (_e, filePath: string) => {
+    clearRecoveryFile();
+    const state = JSON.parse(studio.openFile(filePath));
+    recordRecentFile(filePath, state);
+    return state;
+  });
 
   ipcMain.handle('studio:newBlank', (_e, name: string) => {
     clearRecoveryFile();
-    return JSON.parse(studio.resetBlank(name || 'Untitled Project'));
+    return JSON.parse(studio.resetBlank(name || 'Untitled'));
   });
 
   ipcMain.handle('studio:newStarter', () => {
@@ -263,8 +321,30 @@ function registerIpc(): void {
 
   ipcMain.handle('studio:hitTest', (_e, wx: number, wy: number) => studio.hitTest(wx, wy));
 
+  ipcMain.handle(
+    'studio:hitTestEx',
+    (_e, wx: number, wy: number, deepSelect: boolean, scopeId: string | null) =>
+      studio.hitTestEx(wx, wy, deepSelect, scopeId),
+  );
+
   ipcMain.handle('studio:hitTestBox', (_e, x: number, y: number, w: number, h: number) =>
     studio.hitTestBox(x, y, w, h),
+  );
+
+  ipcMain.handle(
+    'studio:findDropContainer',
+    (_e, wx: number, wy: number, excludeIds: string[]) =>
+      studio.findDropContainer(wx, wy, excludeIds),
+  );
+
+  ipcMain.handle('studio:serializeNodesBundle', (_e, nodeIds: string[]) =>
+    studio.serializeNodesBundle(nodeIds),
+  );
+
+  ipcMain.handle(
+    'studio:pasteNodesBundle',
+    (_e, bundleJson: string, offsetX: number, offsetY: number) =>
+      JSON.parse(studio.pasteNodesBundle(bundleJson, offsetX, offsetY)),
   );
 
   ipcMain.handle('studio:computeSnap', (_e, nodeId: string, x: number, y: number) =>
@@ -287,7 +367,9 @@ function registerIpc(): void {
     });
     if (res.canceled || res.filePaths.length === 0) return null;
     clearRecoveryFile();
-    return JSON.parse(studio.openFile(res.filePaths[0]));
+    const opened = JSON.parse(studio.openFile(res.filePaths[0]));
+    recordRecentFile(res.filePaths[0], opened);
+    return opened;
   });
 
   ipcMain.handle('studio:openImageDialog', async () => {
@@ -327,8 +409,10 @@ function registerIpc(): void {
       if (res.canceled || !res.filePath) return null;
       target = res.filePath;
     }
-    const out = JSON.parse(studio.saveFile(target));
+    const out = JSON.parse(studio.saveFile(target)) as { savedPath: string; dirty: boolean };
     clearRecoveryFile();
+    const light = JSON.parse(studio.getLightStateJson());
+    recordRecentFile(out.savedPath, light);
     return out;
   });
 
@@ -340,6 +424,19 @@ function registerIpc(): void {
     });
     if (res.canceled || !res.filePath) return null;
     const svg = studio.exportSvg(null);
+    fs.writeFileSync(res.filePath, svg, 'utf8');
+    return res.filePath;
+  });
+
+  ipcMain.handle('studio:exportNodeSvgDialog', async (_e, nodeId: string, defaultName: string) => {
+    const svg = studio.exportNodeSvg(nodeId);
+    if (!svg) return null;
+    const res = await dialog.showSaveDialog({
+      title: 'Export Layer SVG',
+      defaultPath: `${defaultName || 'layer'}.svg`,
+      filters: [{ name: 'SVG Vector Image', extensions: ['svg'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
     fs.writeFileSync(res.filePath, svg, 'utf8');
     return res.filePath;
   });

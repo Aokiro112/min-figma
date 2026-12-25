@@ -2,6 +2,7 @@ export type NodeKind =
   | 'FRAME'
   | 'SECTION'
   | 'GROUP'
+  | 'SLICE'
   | 'RECTANGLE'
   | 'ELLIPSE'
   | 'LINE'
@@ -27,8 +28,10 @@ export type InspectorTab = 'design' | 'prototype' | 'dev';
 export type ToolKind =
   | 'select'
   | 'hand'
+  | 'scale'
   | 'frame'
   | 'section'
+  | 'slice'
   | 'rectangle'
   | 'ellipse'
   | 'line'
@@ -42,6 +45,60 @@ export type ToolKind =
   | 'connector'
   | 'slide'
   | 'comment';
+
+export type BlendMode =
+  | 'NORMAL'
+  | 'MULTIPLY'
+  | 'SCREEN'
+  | 'OVERLAY'
+  | 'DARKEN'
+  | 'LIGHTEN'
+  | 'COLOR_DODGE'
+  | 'COLOR_BURN'
+  | 'HARD_LIGHT'
+  | 'SOFT_LIGHT'
+  | 'DIFFERENCE'
+  | 'EXCLUSION';
+
+export type TextAutoResize = 'FIXED' | 'AUTO_WIDTH' | 'AUTO_HEIGHT';
+export type TextDecoration = 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH';
+export type ImageScaleMode = 'FILL' | 'FIT' | 'CROP' | 'TILE';
+
+export interface AppliedStyles {
+  fill_style_id?: string | null;
+  text_style_id?: string | null;
+  effect_style_id?: string | null;
+}
+
+export interface PrototypeSettings {
+  device: string;
+  orientation: string;
+  background: Color;
+  starting_frame_id?: string | null;
+}
+
+export interface DocumentVersion {
+  id: string;
+  label: string;
+  created_at: string;
+  snapshot_json: string;
+}
+
+export interface DocumentStats {
+  total_nodes: number;
+  active_page_nodes: number;
+  page_count: number;
+  estimated_bytes: number;
+}
+
+export interface RecentFileEntry {
+  path: string;
+  name: string;
+  updatedAt: string;
+  byteSize: number;
+  nodeCount: number;
+  pageCount: number;
+}
 
 export interface Color {
   r: number;
@@ -159,9 +216,13 @@ export interface StudioNode {
   width: number;
   height: number;
   rotation_deg: number;
+  flip_x?: boolean;
+  flip_y?: boolean;
+  aspect_ratio_locked?: boolean;
   visible: boolean;
   locked: boolean;
   opacity: number;
+  blend_mode?: BlendMode;
   clip_content: boolean;
   fills: Paint[];
   strokes: Stroke[];
@@ -172,10 +233,16 @@ export interface StudioNode {
   child_layout: ChildLayoutProps;
   text: string | null;
   text_style: TextStyle | null;
+  text_auto_resize?: TextAutoResize;
+  text_decoration?: TextDecoration;
+  image_scale_mode?: ImageScaleMode;
   vector_network: VectorNetwork | null;
   polygon_sides: number;
   star_inner_ratio: number;
   component_id: string | null;
+  variant_properties?: Record<string, string>;
+  bound_variables?: Record<string, string>;
+  applied_styles?: AppliedStyles;
   interactions: Interaction[];
   dev: DevAnnotation;
   connector_start_id?: string | null;
@@ -206,6 +273,7 @@ export interface Page {
   nodes: Record<string, StudioNode>;
   root_ids: string[];
   comments?: CommentThread[];
+  prototype_settings?: PrototypeSettings;
 }
 
 export type VariableValue =
@@ -252,6 +320,7 @@ export interface StudioDocument {
   collections: VariableCollection[];
   styles?: SharedStyle[];
   assets?: Record<string, AssetEntry>;
+  versions?: DocumentVersion[];
 }
 
 export interface StudioState {
@@ -259,6 +328,7 @@ export interface StudioState {
   filePath: string | null;
   dirty: boolean;
   revision: number;
+  stats?: DocumentStats;
 }
 
 export interface CommandOutcome {
@@ -315,10 +385,16 @@ export type RenderCommand =
         join: 'MITER' | 'ROUND' | 'BEVEL';
         dash_pattern: number[];
       }>;
-      shadows: Array<{ css: string; offset_x: number; offset_y: number; blur: number; inner: boolean }>;
+      shadows: Array<{ css: string; offset_x: number; offset_y: number; blur: number; spread?: number; inner: boolean }>;
       geometry: RenderGeometry;
       text: string | null;
       text_style: TextStyle | null;
+      flip_x?: boolean;
+      flip_y?: boolean;
+      blend_mode?: BlendMode;
+      text_auto_resize?: TextAutoResize;
+      text_decoration?: TextDecoration;
+      image_scale_mode?: ImageScaleMode;
       is_frame_label: boolean;
       frame_label_color: string;
     };
@@ -356,6 +432,10 @@ export interface DevInspection {
 
 export interface MinFigmaBridge {
   getState: () => Promise<StudioState>;
+  getLightState?: () => Promise<StudioState>;
+  getAssets?: () => Promise<Record<string, AssetEntry>>;
+  getRecentFiles?: () => Promise<RecentFileEntry[]>;
+  openPath?: (filePath: string) => Promise<StudioState>;
   newBlank: (name: string) => Promise<StudioState>;
   newStarter: () => Promise<StudioState>;
   hasRecovery: () => Promise<boolean>;
@@ -367,7 +447,11 @@ export interface MinFigmaBridge {
   redo: () => Promise<CommandOutcome | null>;
   renderScene: (x: number, y: number, width: number, height: number, zoom: number) => Promise<RenderScene>;
   hitTest: (wx: number, wy: number) => Promise<string | null>;
+  hitTestEx?: (wx: number, wy: number, deepSelect: boolean, scopeId: string | null) => Promise<string | null>;
   hitTestBox: (x: number, y: number, w: number, h: number) => Promise<string[]>;
+  findDropContainer?: (wx: number, wy: number, excludeIds: string[]) => Promise<string | null>;
+  serializeNodesBundle?: (nodeIds: string[]) => Promise<string>;
+  pasteNodesBundle?: (bundleJson: string, offsetX: number, offsetY: number) => Promise<CommandOutcome>;
   computeSnap: (nodeId: string, x: number, y: number) => Promise<{ dx: number; dy: number; guides: SnapGuide[] }>;
   inspectNode: (nodeId: string) => Promise<DevInspection | null>;
   exportSvg: (pageId: string | null) => Promise<string>;
@@ -376,6 +460,7 @@ export interface MinFigmaBridge {
   openImageDialog: () => Promise<{ name: string; mimeType: string; dataBase64: string } | null>;
   save: (forceSaveAs?: boolean) => Promise<{ savedPath: string; dirty: boolean } | null>;
   exportSvgDialog: () => Promise<string | null>;
+  exportNodeSvgDialog?: (nodeId: string, defaultName: string) => Promise<string | null>;
   exportPngDialog: (dataUrl: string) => Promise<string | null>;
   exportTokensDialog: () => Promise<string | null>;
   validatePluginManifest: (raw: string) => Promise<unknown>;
