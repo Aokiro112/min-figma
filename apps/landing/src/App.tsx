@@ -127,8 +127,8 @@ const FAQS = [
     a: 'Keeping geometry, Taffy layout, and viewport culling inside one in-process native addon prevents duplicate scene serialization across processes.',
   },
   {
-    q: 'Is a public curl release installer live right now?',
-    a: 'Not yet. While scripts/install.sh performs local checksummed installs into ~/.local/bin, public tarball mirrors are pending signed releases.',
+    q: 'How does the one-command installer work?',
+    a: 'scripts/install.sh downloads the SHA-256 verified Linux bundle into ~/.local/share/min-figma, links ~/.local/bin/min-figma, and configures PATH without sudo.',
   },
 ] as const;
 
@@ -146,6 +146,15 @@ const LAYOUT_DIAGRAM_SPEC = JSON.stringify({
   output: { label: 'Display List', icon: 'rust', done: true },
 });
 
+const INSTALLER_SNIPPET = `curl -fsSL https://min-figma.mayanktharwani9.workers.dev/install.sh | bash
+min-figma`;
+
+const CLI_SNIPPET = `min-figma                          # Launch desktop studio
+min-figma --open ./app.minfigma    # Open a native project
+min-figma validate ./app.minfigma  # Verify schema & integrity
+min-figma export ./app.minfigma --format svg --out ./export.svg
+min-figma mcp ./app.minfigma       # Start local stdio MCP server`;
+
 const SOURCE_SNIPPET = `git clone ${REPO_URL}.git
 cd min-figma
 cargo test --workspace
@@ -154,19 +163,9 @@ npm run build:native
 npm run build:desktop
 npm start`;
 
-const CLI_SNIPPET = `min-figma                          # Launch desktop studio
-min-figma --open ./app.minfigma    # Open a native project
-min-figma validate ./app.minfigma  # Verify schema & integrity
-min-figma export ./app.minfigma --format svg --out ./export.svg
-min-figma mcp ./app.minfigma       # Start local stdio MCP server`;
-
-const INSTALLER_SNIPPET = `# Local checksummed Linux installer included in repository:
-bash ./scripts/install.sh --from-local ./dist-release/min-figma-linux-x64.tar.gz
-min-figma --version`;
-
 export const App: React.FC = () => {
   const [activeShotId, setActiveShotId] = React.useState<string>(SCREENSHOTS[0].id);
-  const [installTab, setInstallTab] = React.useState<'source' | 'cli' | 'installer'>('source');
+  const [installTab, setInstallTab] = React.useState<'installer' | 'cli' | 'source'>('installer');
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -823,10 +822,10 @@ export const App: React.FC = () => {
         <section className="section" id="install" aria-labelledby="install-h">
           <div className="wrap">
             <div className="section-head">
-              <h2 id="install-h">Build from source on Linux or macOS</h2>
+              <h2 id="install-h">Install in one command and launch</h2>
               <p className="t-lead muted">
-                Clone the repository, verify the Rust workspace tests, compile minfigma.node, and
-                launch Electron locally.
+                Install the SHA-256 verified Linux bundle into <code>~/.local/bin/min-figma</code>{' '}
+                with zero manual cloning, or compile directly from source.
               </p>
             </div>
 
@@ -834,11 +833,11 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 role="tab"
-                aria-selected={installTab === 'source'}
+                aria-selected={installTab === 'installer'}
                 className="tab"
-                onClick={() => setInstallTab('source')}
+                onClick={() => setInstallTab('installer')}
               >
-                Build from Source
+                One-Command Install
               </button>
               <button
                 type="button"
@@ -852,22 +851,22 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 role="tab"
-                aria-selected={installTab === 'installer'}
+                aria-selected={installTab === 'source'}
                 className="tab"
-                onClick={() => setInstallTab('installer')}
+                onClick={() => setInstallTab('source')}
               >
-                Checksummed Installer Script
+                Build from Source
               </button>
             </div>
 
             <div className="code-panel">
               <div className="code-panel__head">
                 <span>
-                  {installTab === 'source'
-                    ? 'bash — compile minfigma.node and launch Electron'
+                  {installTab === 'installer'
+                    ? 'bash — install verified bundle and launch min-figma'
                     : installTab === 'cli'
                       ? 'bash — validate .minfigma files, export SVGs, and run MCP'
-                      : 'bash — local checksum verification via scripts/install.sh'}
+                      : 'bash — compile minfigma.node and launch Electron from source'}
                 </span>
                 <button
                   type="button"
@@ -884,9 +883,9 @@ export const App: React.FC = () => {
             </div>
 
             <div className="mirror-note" role="note">
-              <strong>Release mirror notice:</strong> Signed public tarball mirrors for remote{' '}
-              <code>curl</code> installation are not published yet. Build directly from Git source
-              or verify local release tarballs via <code>scripts/install.sh</code>.
+              <strong>Verified Linux x86_64 release:</strong> Installs the standalone desktop
+              runtime, native N-API addon, and <code>min-figma</code> CLI into{' '}
+              <code>~/.local/share/min-figma</code> without <code>sudo</code>.
             </div>
           </div>
         </section>

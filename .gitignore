@@ -38,3 +38,4 @@ coverage/
 shots/
 .wrangler/
 .dev.vars*
+dist-release/

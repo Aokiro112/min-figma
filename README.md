@@ -27,6 +27,17 @@ An independent, clean-room, open-source desktop design, prototyping, and develop
 
 ---
 
+## One-Command Install (Linux x86_64)
+
+```bash
+curl -fsSL https://min-figma.mayanktharwani9.workers.dev/install.sh | bash
+min-figma
+```
+
+This downloads the SHA-256 verified release archive into `~/.local/share/min-figma` and links `min-figma` to `~/.local/bin/min-figma` without `sudo`.
+
+---
+
 ## Command-Line Usage
 
 ```bash

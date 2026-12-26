@@ -101,6 +101,7 @@ fn launch_desktop(open_file: Option<&Path>) -> Result<(), String> {
 
     let mut args: Vec<String> = Vec::new();
     let app_entry = desktop_dir.join("dist-electron").join("main.cjs");
+    let bundled_electron = desktop_dir.join("runtime").join("electron");
     let local_electron = desktop_dir
         .join("node_modules")
         .join(".bin")
@@ -109,16 +110,21 @@ fn launch_desktop(open_file: Option<&Path>) -> Result<(), String> {
         .parent()
         .and_then(|p| p.parent())
         .map(|r| r.join("node_modules").join(".bin").join("electron"));
-    let electron_bin = if local_electron.exists() {
+    let electron_bin = if bundled_electron.exists() {
+        bundled_electron
+    } else if local_electron.exists() {
         local_electron
     } else if let Some(re) = root_electron.filter(|p| p.exists()) {
         re
     } else {
-        local_electron
+        bundled_electron
     };
 
     let is_dev_electron = electron_bin.exists();
     let program: PathBuf = if is_dev_electron {
+        if needs_linux_no_sandbox() {
+            args.push("--no-sandbox".to_string());
+        }
         args.push(desktop_dir.to_string_lossy().to_string());
         electron_bin
     } else {
@@ -128,7 +134,7 @@ fn launch_desktop(open_file: Option<&Path>) -> Result<(), String> {
             packaged
         } else {
             return Err(format!(
-                "Electron binary missing at {} (and {} missing). Run `npm install && npm run build:desktop` first.",
+                "Electron binary missing at {} (and {} missing). Run `npm install && npm run build:desktop` or reinstall via install.sh.",
                 electron_bin.display(),
                 packaged.display()
             ));
@@ -170,18 +176,7 @@ fn resolve_desktop_dir() -> Option<PathBuf> {
     if let Ok(exe) = env::current_exe() {
         let resolved_exe = fs::canonicalize(&exe).unwrap_or(exe);
         if let Some(bin_dir) = resolved_exe.parent() {
-            // Installed layout: ~/.local/share/min-figma/desktop
-            if let Some(home) = env::var_os("HOME") {
-                let installed = PathBuf::from(home)
-                    .join(".local")
-                    .join("share")
-                    .join("min-figma")
-                    .join("desktop");
-                if installed.exists() {
-                    return Some(installed);
-                }
-            }
-            // Sibling desktop directory
+            // Sibling desktop directory (e.g. ~/.local/share/min-figma/desktop)
             let sibling = bin_dir.join("desktop");
             if sibling.exists() {
                 return Some(sibling);
@@ -196,6 +191,18 @@ fn resolve_desktop_dir() -> Option<PathBuf> {
         }
     }
 
+    // Installed layout fallback: ~/.local/share/min-figma/desktop
+    if let Some(home) = env::var_os("HOME") {
+        let installed = PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("min-figma")
+            .join("desktop");
+        if installed.exists() {
+            return Some(installed);
+        }
+    }
+
     if let Ok(cwd) = env::current_dir() {
         let candidate = cwd.join("apps").join("desktop");
         if candidate.exists() {
@@ -203,4 +210,21 @@ fn resolve_desktop_dir() -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn needs_linux_no_sandbox() -> bool {
+    if env::var_os("MIN_FIGMA_NO_SANDBOX").is_some() {
+        return true;
+    }
+    if let Ok(v) = fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") {
+        if v.trim() == "1" {
+            return true;
+        }
+    }
+    if let Ok(v) = fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone") {
+        if v.trim() == "0" {
+            return true;
+        }
+    }
+    false
 }
