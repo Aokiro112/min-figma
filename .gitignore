@@ -36,3 +36,5 @@ coverage/
 .playwright-mcp/
 .taste-skill/
 shots/
+.wrangler/
+.dev.vars*

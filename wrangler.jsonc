@@ -1,0 +1,17 @@
+{
+  "name": "min-figma",
+  "compatibility_date": "2026-12-26",
+  "build": {
+    "command": "npm run build:landing"
+  },
+  "assets": {
+    "directory": "./apps/landing/dist",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
