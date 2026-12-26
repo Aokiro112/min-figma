@@ -1,15 +1,85 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-tone="dark" data-radius="soft" data-ground="sand" data-buttons="solid" data-motion>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MIN-FIGMA: Local desktop design studio in Rust and Electron</title>
     <meta
       name="description"
-      content="MIN-FIGMA — An independent, clean-room, open-source desktop design, prototyping, and developer-handoff studio built with Rust and Electron."
+      content="Create vector interfaces, Taffy Auto Layout frames, interactive prototypes, and offline CSS token specs locally in portable .minfigma files."
     />
-    <title>MIN-FIGMA — Open-Source Rust &amp; Electron Design Studio</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MIN-FIGMA: Local desktop design studio in Rust and Electron" />
+    <meta
+      property="og:description"
+      content="Vector geometry, Taffy layout, prototype wiring, and offline Dev Mode in a single clean-room desktop application."
+    />
+    <meta property="og:image" content="./screenshots/ui3_light_design.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#141316" />
+    <meta name="site-kind" content="software" />
+    <meta name="page-type" content="software" />
+    <link rel="stylesheet" href="./design-kit/system.css" />
+    <link rel="stylesheet" href="./design-kit/ui/cards.css" />
+    <link rel="stylesheet" href="./design-kit/motion/motion.css" />
+    <link rel="stylesheet" href="./design-kit/backgrounds/backgrounds.css" />
+    <link rel="stylesheet" href="./design-kit/layout/layout.css" />
+    <link rel="stylesheet" href="./design-kit/icons/icon.css" />
+    <link rel="stylesheet" href="./design-kit/diagrams/diagram.css" />
+    <link rel="stylesheet" href="./design-kit/ui/base.css" />
+    <link rel="stylesheet" href="./design-kit/ui/window/fragment.css" />
+    <link rel="stylesheet" href="./design-kit/ui/diff-review/fragment.css" />
+    <link rel="stylesheet" href="./design-kit/ui/terminal-run/fragment.css" />
+    <link rel="stylesheet" href="./design-kit/ui/files/fragment.css" />
+    <style>
+      :root {
+        /* Palette: Deep Charcoal Black (#141316) + Pale Ivory (#F3F0E7) */
+        --p-bg: #141316;
+        --p-surface: #1e1c20;
+        --p-ink: #f3f0e7;
+        --p-muted: #b1abb0;
+        --p-accent: #f3f0e7;
+        --p-accent-ink: #141316;
+        --p-action: #f3f0e7;
+        --p-action-ink: #141316;
+        --p-inv-bg: #f3f0e7;
+        --p-inv-surface: #eae5d9;
+        --p-inv-ink: #2a2529;
+        --p-inv-muted: #5d575b;
+        --p-inv-accent: #2a2529;
+        --p-inv-accent-ink: #f3f0e7;
+        --p-inv-action: #2a2529;
+        --p-inv-action-ink: #f3f0e7;
+
+        --ground-bg: #e7e1d4;
+        --ground-surface: #faf8f3;
+        --ground-ink: #2a2529;
+        --ground-accent: #73655b;
+
+        --font-display: 'Albert Sans', system-ui, sans-serif;
+        --font-text: 'Albert Sans', system-ui, sans-serif;
+        --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+        --display-weight: 600;
+        --display-tracking: -0.025em;
+        --display-tracking-xl: -0.035em;
+      }
+    </style>
+    <script>
+      document.documentElement.classList.add('m-enter');
+      setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
+    </script>
+    <script src="./design-kit/backgrounds/backgrounds.js"></script>
+    <script>
+      document.documentElement.classList.add('mo-js');
+      setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
+    </script>
+    <link rel="modulepreload" href="./design-kit/moments/moments.js" />
+    <link rel="modulepreload" href="./design-kit/moments/lib.js" />
+    <link rel="modulepreload" href="./design-kit/moments/counter-rolls/moment.js" />
   </head>
   <body>
+    <!-- type: software | deal: hero collage, nav-centre, footer-columns, close-type, space, solid, ring | moments: counter-rolls -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -227,6 +227,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     setEditingVectorId(null);
     setEditingTextId(null);
     setPenPoints([]);
+    setMarqueeRect(null);
+    setDraftBox(null);
+    dragRef.current = null;
   }, [page.id]);
 
   // Preload image assets

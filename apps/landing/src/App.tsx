@@ -1,234 +1,152 @@
 import React from 'react';
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  Code2,
-  Component as ComponentIcon,
-  Copy,
-  Cpu,
-  ExternalLink,
-  FileCode2,
-  GitFork,
-  Layers,
-  LayoutGrid,
-  Play,
-  Presentation,
-  ShieldCheck,
-  Terminal,
-  Wrench,
-} from 'lucide-react';
-import { BrandMark } from './components/BrandMark';
+import { BookOpen, Check, Copy, ExternalLink, FileCode2, GitFork } from 'lucide-react';
+import { IsometricHeroScene } from './components/IsometricHeroScene';
 
 const REPO_URL = 'https://github.com/Aokiro112/min-figma';
 
-interface ScreenshotItem {
-  id: string;
-  label: string;
-  title: string;
-  src: string;
-  alt: string;
-  caption: string;
-  tag: string;
-}
-
-const SCREENSHOTS: ScreenshotItem[] = [
+const SCREENSHOTS = [
   {
-    id: 'dark-design',
-    label: 'Design Editor (Dark)',
-    title: 'UI3-Aligned 5-Region Desktop Studio',
+    id: 'components',
+    label: 'Components & UI3',
+    file: 'AppShell.minfigma — Components Panel',
+    title: 'Studio Workspace & Component Inspector',
     src: './screenshots/ui3_dark_design.png',
-    alt: 'MIN-FIGMA dark graphite editor showing left navigation rail, pages and layers sidebar, infinite canvas with Auto Layout mobile frames and sticky note, floating bottom toolbar pill, and right inspector',
-    caption:
-      'Dark Graphite studio workspace with full-height navigation rail, collapsible pages & layers tree, floating bottom tool pill, and contextual inspector.',
-    tag: 'Canvas 2D + Taffy Auto Layout',
+    alt: 'MIN-FIGMA UI3 workspace showing reusable components, active canvas frame, contextual inspector, and floating toolbar',
   },
   {
-    id: 'light-design',
-    label: 'Light Studio Theme',
-    title: 'Synchronized Variable Mode & Surface Theme',
+    id: 'light',
+    label: 'Light Graphite',
+    file: 'AppShell.minfigma — Light Theme',
+    title: 'Light Theme Workspace & Variable Switch',
     src: './screenshots/ui3_light_design.png',
-    alt: 'MIN-FIGMA light theme editor inspecting a Primary CTA master component with Position, Layout, Appearance, Fill variable binding, Effects, and Export controls',
-    caption:
-      'Light Studio UI chrome synchronized with W3C color tokens while editing components, layout constraints, fills, and exports.',
-    tag: 'Dark / Light Theme Tokens',
+    alt: 'MIN-FIGMA light theme workspace showing pages sidebar, layer hierarchy, selection outline, and design properties panel',
   },
   {
-    id: 'prototype-wire',
+    id: 'prototype',
     label: 'Prototype Wiring',
-    title: 'Interactive Transition & Connector Graph',
+    file: 'Onboarding.minfigma — Flow Canvas',
+    title: 'Interactive Prototype Flow Connections',
     src: './screenshots/ui3_dark_prototype.png',
-    alt: 'MIN-FIGMA prototype wiring mode showing Bezier navigation spline from Primary CTA to Specs Screen with On Click Slide Left transition controls',
-    caption:
-      'Visual Bezier flow connectors directly on the canvas with per-trigger Navigate, Back, Overlay, and transition duration controls.',
-    tag: 'Interactive Flows',
+    alt: 'MIN-FIGMA prototype wiring mode showing Bezier navigation spline from CTA button to destination frame with transition controls',
   },
   {
     id: 'dev-mode',
     label: 'Dev Mode & Tokens',
+    file: 'DesignTokens.minfigma — Inspect Mode',
     title: 'Offline CSS & W3C Design Token Inspector',
     src: './screenshots/ui3_dark_dev.png',
-    alt: 'MIN-FIGMA Dev Mode inspector generating CSS rules, bound variable names, SVG/PNG export actions, Ready-for-Dev status toggle, and W3C JSON design tokens',
-    caption:
-      'Rust-generated CSS inspection, bound token names, handoff notes, Ready-for-Dev flag, and W3C Design Token JSON export without cloud lock-in.',
-    tag: 'Developer Handoff',
+    alt: 'MIN-FIGMA Dev Mode inspector outputting CSS declarations, bound variable names, export controls, and W3C JSON design tokens',
   },
   {
-    id: 'prototype-player',
+    id: 'player',
     label: 'Prototype Player',
-    title: 'Live In-App Prototype Preview Overlay',
+    file: 'Onboarding.minfigma — Local Runtime',
+    title: 'Local Prototype Preview Window',
     src: './screenshots/ui3_prototype_player.png',
-    alt: 'MIN-FIGMA prototype player modal presenting an interactive mobile onboarding frame with Back, Restart, and Close controls',
-    caption:
-      'Interactive prototype runtime supporting frame navigation history, restart controls, clickable hotspots, and slide transitions.',
-    tag: 'Local Runtime',
+    alt: 'MIN-FIGMA local prototype player presenting interactive screens with back, restart, and close controls',
   },
-];
+] as const;
 
-const FEATURES = [
-  {
-    icon: LayoutGrid,
-    title: 'Infinite Canvas & Smart Guides',
-    desc: 'Rust-compiled viewport display lists drive an on-demand HiDPI Canvas 2D surface with cursor-centered zoom, marquee selection, rotation handles, and snap alignment guides.',
-  },
-  {
-    icon: Layers,
-    title: 'Taffy Auto Layout & Constraints',
-    desc: 'Horizontal, vertical, and grid flex layout powered by Rust taffy, with Fixed, Hug Contents, and Fill Container sizing, gap, padding, and responsive edge pins.',
-  },
-  {
-    icon: ComponentIcon,
-    title: 'Components & Variable Modes',
-    desc: 'Create reusable master components, instantiate linked copies across frames, bind fills to named tokens, and switch variable modes (e.g. Dark Graphite / Light Studio).',
-  },
-  {
-    icon: Play,
-    title: 'Interactive Prototyping & Slides',
-    desc: 'Connect buttons and frames with On Click navigation, Back history, overlays, and transitions, plus dedicated Slide frames and a clean deck presenter.',
-  },
-  {
-    icon: Code2,
-    title: 'Dev Mode & Native CLI / MCP',
-    desc: 'Inspect live Rust-generated CSS, copy W3C JSON tokens, export SVGs or PNGs, validate files headless, or expose documents to local AI tools via min-figma mcp.',
-  },
-  {
-    icon: Presentation,
-    title: 'Clean-Room Local Ownership',
-    desc: 'Native versioned .minfigma UTF-8 JSON documents with atomic writes and crash recovery. Zero mandatory cloud accounts, subscriptions, or telemetry.',
-  },
-];
-
-const ARCHITECTURE_STACK = [
+const CRATES = [
   {
     crate: 'minfigma-model',
-    role: 'Versioned .minfigma v1 schema, Pages, Nodes, VectorNetworks, Variables/Modes, Components, Comments, Prototypes, and JSON-patch Undo/Redo diffs.',
+    tag: 'Schema v1',
+    role: 'Pages, nodes, vector networks, variables, components, comments, prototypes, and JSON-patch undo history.',
   },
   {
     crate: 'minfigma-geom',
-    role: 'Affine 2D transforms, AABB spatial bounds, rotated hit-testing, snap guide computation, kurbo Bezier flattening, and i_overlay boolean ops.',
+    tag: 'Math & Booleans',
+    role: 'Affine 2D transforms, rotated hit-testing, snap guide detection, kurbo curves, and i_overlay booleans.',
   },
   {
     crate: 'minfigma-layout',
-    role: 'taffy Flexbox & Grid Auto Layout engine paired with parent-resize pin/stretch constraint calculations.',
+    tag: 'Taffy Engine',
+    role: 'Flexbox and grid Auto Layout evaluation paired with parent-resize pin and stretch constraints.',
   },
   {
     crate: 'minfigma-render',
-    role: 'Viewport spatial culling, variable mode resolution, curved Bezier path triangulation, and flat display-list emission.',
+    tag: 'Display Lists',
+    role: 'Viewport spatial culling, variable mode resolution, curved Bezier triangulation, and Canvas 2D emission.',
   },
   {
-    crate: 'minfigma-core & napi',
-    role: 'Command dispatcher, atomic persistence + recovery snapshots, Dev CSS & W3C token export, SVG export, and zero-microservice N-API bridge into Electron.',
+    crate: 'minfigma-core + napi',
+    tag: 'In-Process',
+    role: 'Command dispatch, atomic file saves, recovery snapshots, Dev CSS export, SVG generation, and N-API bridge.',
   },
   {
-    crate: 'minfigma-cli & Desktop',
-    role: 'clap terminal launcher (`min-figma`), stdio JSON-RPC MCP server, Electron desktop shell, and React 19 + TypeScript UI3 workspace.',
+    crate: 'minfigma-cli + Desktop',
+    tag: 'App Shell',
+    role: 'Clap command binary, stdio JSON-RPC MCP server, Electron host, and React 19 UI3 workspace.',
   },
-];
+] as const;
 
 const ROADMAP_ITEMS = [
   {
-    name: 'UI3 5-Region Studio Shell (Dark & Light Graphite)',
-    detail: 'Navigation rail, dynamic pages/layers sidebar, infinite canvas, contextual inspector, floating pill toolbar.',
+    name: 'UI3 Studio Workspace (Dark & Light Graphite)',
+    detail: 'Navigation rail, pages and layers tree, infinite canvas, right inspector, and floating toolbar.',
     status: 'IMPLEMENTED' as const,
   },
   {
     name: 'Rust Document Engine & Atomic Persistence',
-    detail: 'Schema v1 .minfigma files, migrations, undo/redo history, crash recovery snapshots, CLI validator.',
+    detail: 'Schema v1 .minfigma files, migrations, undo history, crash recovery snapshots, CLI validator.',
     status: 'IMPLEMENTED' as const,
   },
   {
-    name: 'Shapes, Vector Networks, Pen Tool & Boolean Ops',
-    detail: 'Frames, Sections, Rects, Ellipses, Lines, Arrows, Polygons, Stars, Images, Bezier paths via kurbo & i_overlay.',
+    name: 'Shapes, Vector Networks, Pen Tool & Booleans',
+    detail: 'Frames, sections, primitives, images, and Bezier paths powered by kurbo and i_overlay.',
     status: 'IMPLEMENTED' as const,
   },
   {
     name: 'Auto Layout (Taffy), Components & Variables',
-    detail: 'Flex/Grid containers, sizing modes, master/instance creation, color variables and mode switching.',
-    status: 'IMPLEMENTED' as const,
-  },
-  {
-    name: 'Prototyping, Whiteboard Notes, Slides & Dev Mode',
-    detail: 'Prototype flow wires & player, sticky notes, connectors, comments, slide deck mode, CSS/W3C token inspection, MCP server.',
+    detail: 'Flex/grid containers, hug/fill sizing modes, master instances, and color mode switching.',
     status: 'IMPLEMENTED' as const,
   },
   {
     name: 'Sandboxed Plugin Runtime Execution',
-    detail: 'Manifest validation and permission checks exist; isolated Worker/iframe runtime bridge is in progress.',
+    detail: 'Manifest validation and permission checks work today; isolated worker runtime bridge is underway.',
     status: 'IN PROGRESS' as const,
   },
   {
-    name: 'Component Variants & Multi-Property Sets',
-    detail: 'Component sets exist in schema; full variant matrix property switching UI is scheduled next.',
+    name: 'Component Variant Matrix & Multi-User CRDT',
+    detail: 'Variant property switching UI, vector brushes, and optional CRDT sync follow core stabilization.',
     status: 'PLANNED' as const,
   },
-  {
-    name: 'Vector Draw Brush Engine, Timeline Motion & Optional AI',
-    detail: 'Variable-width vector brushes, keyframe timelines, CRDT real-time sync, and opt-in AI providers.',
-    status: 'PLANNED' as const,
-  },
-];
+] as const;
 
 const FAQS = [
   {
-    q: 'Does MIN-FIGMA require a cloud account or internet connection?',
-    a: 'No. Core editing, Auto Layout computation, prototyping playback, Dev Mode CSS/token inspection, and .minfigma saving run 100% locally on your machine with zero telemetry.',
+    q: 'Does MIN-FIGMA require a cloud account or network connection?',
+    a: 'No. Canvas editing, Auto Layout solving, prototype playback, CSS token inspect, and .minfigma saves run locally with zero outbound calls.',
   },
   {
-    q: 'Is MIN-FIGMA affiliated with Figma or built from proprietary code?',
-    a: 'No. MIN-FIGMA is an independent, clean-room, Apache-2.0 open-source desktop application modeled around publicly documented UI design workflows. It uses original Rust crates, SVG icons from Lucide, SIL OFL fonts (Inter & JetBrains Mono), and original branding.',
+    q: 'Is MIN-FIGMA built from clean-room open-source code?',
+    a: 'Yes. It ships under Apache License 2.0 using original Rust crates, Lucide interface glyphs, SIL OFL typefaces, and custom branding.',
   },
   {
-    q: 'Why combine Rust with Electron and Canvas 2D?',
-    a: 'Rust handles geometry, hit-testing, boolean operations, Taffy Flexbox/Grid layout, and viewport culling in native memory via N-API, while Electron + React provides predictable desktop packaging and accessible UI chrome driving an on-demand Canvas 2D loop.',
+    q: 'Why bridge Rust into Electron via N-API instead of IPC workers?',
+    a: 'Keeping geometry, Taffy layout, and viewport culling inside one in-process native addon prevents duplicate scene serialization across processes.',
   },
   {
-    q: 'Is an unverified remote curl installer active right now?',
-    a: 'Not yet. While scripts/install.sh defines the checksum-verified user-local Linux installer (`~/.local/bin/min-figma`), no public release mirror domain is published yet. Clone the repository and build from source cleanly using the commands below.',
+    q: 'Is a public curl release installer live right now?',
+    a: 'Not yet. While scripts/install.sh performs local checksummed installs into ~/.local/bin, public tarball mirrors are pending signed releases.',
   },
-  {
-    q: 'How are optional AI integrations handled?',
-    a: 'AI helpers are disabled by default (`MIN_FIGMA_AI_PROVIDER=none`) and will never send local design files externally unless explicitly configured by the user.',
-  },
-];
+] as const;
 
-export const App: React.FC = () => {
-  const [activeShotId, setActiveShotId] = React.useState<string>(SCREENSHOTS[0].id);
-  const [copiedId, setCopiedId] = React.useState<string | null>(null);
-  const [installTab, setInstallTab] = React.useState<'source' | 'cli' | 'installer'>('source');
+const LAYOUT_DIAGRAM_SPEC = JSON.stringify({
+  layout: 'lanes',
+  curve: 'curve',
+  alt: 'Scene node changes pass through minfigma-layout in Rust across flex bounds, constraints, and render lists.',
+  input: { label: 'Scene Node', icon: 'ui:file-code', meta: '142 layers' },
+  core: { label: 'minfigma-layout', icon: 'ui:cpu' },
+  lanes: [
+    { label: 'Flex Bounds', icon: 'ui:layers', meta: 'taffy solve', done: true },
+    { label: 'Snap Guides', icon: 'ui:microchip', meta: '0.4 ms', done: true },
+    { label: 'CSS Spec', icon: 'typescript', meta: 'ready', done: true },
+  ],
+  output: { label: 'Display List', icon: 'rust', done: true },
+});
 
-  const activeShot = SCREENSHOTS.find((s) => s.id === activeShotId) ?? SCREENSHOTS[0];
-
-  const copyCommand = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard?.writeText(text);
-      setCopiedId(id);
-      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
-    } catch {
-      // Clipboard API unavailable in headless test environments
-    }
-  };
-
-  const sourceBuildSnippet = `git clone ${REPO_URL}.git
+const SOURCE_SNIPPET = `git clone ${REPO_URL}.git
 cd min-figma
 cargo test --workspace
 npm install
@@ -236,292 +154,697 @@ npm run build:native
 npm run build:desktop
 npm start`;
 
-  const cliUsageSnippet = `min-figma                          # Launch desktop studio
+const CLI_SNIPPET = `min-figma                          # Launch desktop studio
 min-figma --open ./app.minfigma    # Open a native project
 min-figma validate ./app.minfigma  # Verify schema & integrity
 min-figma export ./app.minfigma --format svg --out ./export.svg
 min-figma mcp ./app.minfigma       # Start local stdio MCP server`;
 
-  const installerScriptSnippet = `# Planned release-channel UX once signed GitHub Releases are published:
-# curl -fsSL https://<verified-release-host>/install.sh | bash
-#
-# Local verified Linux installer included in repository (no sudo required):
+const INSTALLER_SNIPPET = `# Local checksummed Linux installer included in repository:
 bash ./scripts/install.sh --from-local ./dist-release/min-figma-linux-x64.tar.gz
 min-figma --version`;
 
-  const currentInstallText =
+export const App: React.FC = () => {
+  const [activeShotId, setActiveShotId] = React.useState<string>(SCREENSHOTS[0].id);
+  const [installTab, setInstallTab] = React.useState<'source' | 'cli' | 'installer'>('source');
+  const [copiedId, setCopiedId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const win = window as unknown as { __mfKitLoaded?: boolean };
+    if (
+      typeof window === 'undefined' ||
+      win.__mfKitLoaded ||
+      /jsdom/i.test(window.navigator?.userAgent || '')
+    ) {
+      return;
+    }
+    win.__mfKitLoaded = true;
+
+    const kitScripts = [
+      './design-kit/system.js',
+      './design-kit/motion/motion.js',
+      './design-kit/layout/layout.js',
+      './design-kit/diagrams/mount.js',
+    ];
+    for (const src of kitScripts) {
+      if (!document.querySelector(`script[data-kit="${src}"]`)) {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.src = src;
+        script.dataset.kit = src;
+        document.body.appendChild(script);
+      }
+    }
+  }, []);
+
+  const activeShot = SCREENSHOTS.find((s) => s.id === activeShotId) ?? SCREENSHOTS[0];
+  const currentSnippet =
     installTab === 'source'
-      ? sourceBuildSnippet
+      ? SOURCE_SNIPPET
       : installTab === 'cli'
-        ? cliUsageSnippet
-        : installerScriptSnippet;
+        ? CLI_SNIPPET
+        : INSTALLER_SNIPPET;
+
+  const copyCommand = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      // Clipboard unavailable in restricted browser contexts
+    }
+  };
 
   return (
-    <div className="site-shell">
-      <header className="top-nav">
-        <div className="container top-nav-inner">
-          <a href="#hero" className="brand-link">
-            <BrandMark size={22} />
-            <span>MIN-FIGMA</span>
+    <>
+      <header className="nav nav--centre">
+        <div className="wrap nav__bar">
+          <a className="skip-link" href="#top">
+            Skip to content
+          </a>
+          <a className="nav__logo" href="#top">
+            <span className="mark" data-mark="ring" aria-hidden="true" />
+            MIN-FIGMA
           </a>
 
-          <nav className="nav-links" aria-label="Primary Navigation">
-            <a href="#features">Features</a>
-            <a href="#screenshots">Screenshots</a>
-            <a href="#install">Install</a>
-            <a href="#architecture">Architecture</a>
-            <a href="#roadmap">Roadmap</a>
-            <a href="#contribute">Contribute</a>
+          <nav className="nav__links" aria-label="Main">
+            <div className="nav__item">
+              <a className="nav__link" href="#features">
+                Features{' '}
+                <svg className="chev" viewBox="0 0 12 12" aria-hidden="true">
+                  <path
+                    d="M3 4.5l3 3 3-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </a>
+              <div className="nav__menu">
+                <div className="wrap grid">
+                  <div className="menu-col span-3">
+                    <p className="t-label">Design Engine</p>
+                    <a href="#features">
+                      Taffy Auto Layout<span>Flex, grid, and edge constraints</span>
+                    </a>
+                    <a href="#features">
+                      Vector Booleans<span>Kurbo curves and union operations</span>
+                    </a>
+                    <a href="#captures">
+                      UI3 Studio Modes<span>Dark, light, prototype, and inspect</span>
+                    </a>
+                  </div>
+                  <div className="menu-col span-3">
+                    <p className="t-label">Developer Handoff</p>
+                    <a href="#features">
+                      Offline Dev Mode<span>CSS rules and W3C JSON tokens</span>
+                    </a>
+                    <a href="#architecture">
+                      Rust N-API Bridge<span>Seven local crates with zero cloud lock</span>
+                    </a>
+                    <a href="#install">
+                      Headless CLI &amp; MCP<span>Validate schemas and export SVG</span>
+                    </a>
+                  </div>
+                  <a className="menu-card span-3 start-10" href="#captures">
+                    <div className="panel">
+                      <img
+                        className="frame__img"
+                        src="./screenshots/ui3_dark_dev.png"
+                        alt="MIN-FIGMA offline CSS Dev Mode inspector"
+                        width={1651}
+                        height={960}
+                        loading="lazy"
+                      />
+                    </div>
+                    <span className="t-card">Offline Dev Mode</span>
+                    <span className="t-small muted">W3C tokens and CSS rules</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div className="nav__item">
+              <a className="nav__link" href="#captures">
+                Captures
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#architecture">
+                Crates
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#roadmap">
+                Roadmap
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#install">
+                Install
+              </a>
+            </div>
           </nav>
 
-          <div className="nav-actions">
-            <a href={REPO_URL} className="btn" target="_blank" rel="noreferrer">
-              <GitFork size={14} />
-              <span>GitHub</span>
+          <div className="nav__actions">
+            <a className="nav__link" href={REPO_URL} target="_blank" rel="noreferrer">
+              GitHub
             </a>
-            <a href="#install" className="btn btn-primary">
-              <span>Build &amp; Run</span>
-              <ArrowRight size={14} />
+            <a className="btn btn--primary" href="#install">
+              Build locally
             </a>
           </div>
+
+          <button className="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path
+                d="M2 5h14M2 13h14"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
-      <main>
-        {/* 1. Hero Section */}
-        <section id="hero" className="hero">
-          <div className="container">
-            <div className="hero-header">
-              <span className="eyebrow">Open-Source Clean-Room Design Studio · Rust + Electron</span>
-              <h1 className="hero-title">Design interfaces locally, without lock-in.</h1>
-              <p className="hero-subtitle">
-                MIN-FIGMA combines a native Rust geometry, Taffy Auto Layout, and vector display-list
-                engine with a familiar Electron desktop studio, portable <code>.minfigma</code> files,
-                interactive prototyping, and offline Dev Mode handoff.
-              </p>
-              <div className="hero-ctas">
-                <a href="#install" className="btn btn-primary btn-lg">
-                  <Terminal size={16} />
-                  <span>Build from Source</span>
-                </a>
-                <a href="#screenshots" className="btn btn-lg">
-                  <span>Inspect Real Screenshots</span>
-                </a>
-                <a href={REPO_URL} className="btn btn-lg" target="_blank" rel="noreferrer">
-                  <ExternalLink size={15} />
-                  <span>GitHub Repository</span>
-                </a>
+      <main id="top">
+        {/* 1. Hero (hero--collage) */}
+        <section className="hero hero--collage" data-enter aria-labelledby="hero-h">
+          <div className="wrap">
+            <div className="hero-text grid hero__grid">
+              <div className="hero__text span-5">
+                <h1 id="hero-h">Local design studio for desktop teams</h1>
+                <p className="hero__lead">
+                  Create vector interfaces, Taffy Auto Layout frames, prototype flows, and offline
+                  Dev Mode CSS locally in portable <code>.minfigma</code> files.
+                </p>
+                <div className="btn-row">
+                  <a className="btn btn--primary" href="#install">
+                    Build locally
+                    <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
+                      <path className="m-arrow__stem" d="M1 6h8" />
+                      <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
+                    </svg>
+                  </a>
+                  <a className="btn btn--secondary" href="#captures">
+                    Inspect UI captures
+                  </a>
+                </div>
+                <p className="hero__proof">
+                  Apache-2.0 source with 7 Rust crates and zero cloud accounts.
+                </p>
               </div>
-            </div>
 
-            <div className="stage-card" aria-label="Live Application Preview">
-              <div className="stage-chrome">
-                <div className="stage-title-left">
-                  <span className="window-dots" aria-hidden="true">
-                    <span className="window-dot" />
-                    <span className="window-dot" />
-                    <span className="window-dot" />
-                  </span>
-                  <span>{activeShot.title}</span>
-                </div>
-                <div className="shot-tabs" role="tablist" aria-label="Hero Screenshot Switcher">
-                  {SCREENSHOTS.map((shot) => (
-                    <button
-                      key={shot.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={shot.id === activeShot.id}
-                      className={`shot-tab ${shot.id === activeShot.id ? 'active' : ''}`}
-                      onClick={() => setActiveShotId(shot.id)}
-                    >
-                      {shot.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="stage-image-wrap">
-                <img src={activeShot.src} alt={activeShot.alt} className="stage-image" />
-              </div>
-              <div className="stage-caption">
-                <span>{activeShot.caption}</span>
-                <code>{activeShot.tag}</code>
-              </div>
+              <IsometricHeroScene />
             </div>
           </div>
         </section>
 
-        {/* 2. Product Introduction */}
-        <section id="intro" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">01 · Product Vision</div>
-              <h2 className="section-title">
-                Built like a desktop engineering tool, not a cloud SaaS wrapper.
+        {/* 2. Real Desktop Captures (app-frame + mode tabs) */}
+        <section className="section ground-surface" id="captures" aria-labelledby="captures-h">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="captures-h">
+                Inspect every editor mode.{' '}
+                <span className="muted">Captured from 1651 × 960 desktop builds.</span>
               </h2>
-              <p className="section-desc">
-                Modern UI design spans layout systems, reusable components, design tokens, prototype
-                flows, whiteboards, presentation decks, and developer inspection. MIN-FIGMA brings those
-                workflows together inside a local-first workspace you own outright.
-              </p>
             </div>
-            <div className="grid-3">
-              <article className="card">
-                <div className="card-icon">
-                  <ShieldCheck size={17} />
-                </div>
-                <h3>100% Local-First Ownership</h3>
-                <p>
-                  Projects save atomically to open JSON <code>.minfigma</code> files with crash
-                  recovery. Work completely offline with zero account walls or background tracking.
-                </p>
-              </article>
-              <article className="card">
-                <div className="card-icon">
-                  <Cpu size={17} />
-                </div>
-                <h3>Native Rust Engine Inside</h3>
-                <p>
-                  Document mutations, Bezier geometry, boolean ops, Flexbox/Grid layout, and viewport
-                  culling run in compiled Rust over N-API instead of heavy background microservices.
-                </p>
-              </article>
-              <article className="card">
-                <div className="card-icon">
-                  <Wrench size={17} />
-                </div>
-                <h3>Clean-Room &amp; Extensible</h3>
-                <p>
-                  Independent Apache-2.0 codebase with schema migrations, validated plugin manifests,
-                  W3C token JSON exports, SVG/PNG rendering, and a local <code>min-figma mcp</code>{' '}
-                  bridge.
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
 
-        {/* 3. Major Features */}
-        <section id="features" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">02 · Capabilities</div>
-              <h2 className="section-title">Complete core design, prototype, and handoff stack.</h2>
-              <p className="section-desc">
-                Every control in the desktop editor connects directly to real Rust document commands and
-                synchronized canvas state.
-              </p>
+            <div className="tabs" role="tablist" aria-label="MIN-FIGMA Workspace Views">
+              {SCREENSHOTS.map((shot) => (
+                <button
+                  key={shot.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={shot.id === activeShot.id}
+                  className="tab"
+                  onClick={() => setActiveShotId(shot.id)}
+                >
+                  {shot.label}
+                </button>
+              ))}
             </div>
-            <div className="grid-3">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <article key={f.title} className="card">
-                    <div className="card-icon">
-                      <Icon size={17} />
-                    </div>
-                    <h3>{f.title}</h3>
-                    <p>{f.desc}</p>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        </section>
 
-        {/* 4. How It Works */}
-        <section id="how-it-works" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">03 · Workflow</div>
-              <h2 className="section-title">How MIN-FIGMA keeps canvas, layers, and specs in sync.</h2>
-            </div>
-            <div className="grid-3">
-              <article className="card">
-                <div className="section-kicker">Step 01</div>
-                <h3>Edit Directly on Canvas or Inspector</h3>
-                <p>
-                  Every pointer drag, layer reorder, color token selection, or Auto Layout edit emits a
-                  typed command to the Rust document engine.
-                </p>
-              </article>
-              <article className="card">
-                <div className="section-kicker">Step 02</div>
-                <h3>Rust Solves Layout &amp; Viewport Culling</h3>
-                <p>
-                  <code>minfigma-layout</code> recomputes Taffy boxes and edge constraints while{' '}
-                  <code>minfigma-render</code> resolves active variable modes and culls off-screen
-                  nodes on demand.
-                </p>
-              </article>
-              <article className="card">
-                <div className="section-kicker">Step 03</div>
-                <h3>Present, Inspect, or Export via CLI</h3>
-                <p>
-                  Switch immediately into Prototype Player, Presentation Slides, Dev Mode CSS/W3C
-                  tokens, SVG/PNG export, or headless <code>min-figma validate</code> checks.
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Real Product Screenshots */}
-        <section id="screenshots" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">04 · Real Desktop Captures</div>
-              <h2 className="section-title">Captured directly from the compiled Electron app.</h2>
-              <p className="section-desc">
-                No mocked vectors or synthetic UI renders—every screenshot below is captured live from
-                the desktop application.
-              </p>
-            </div>
-            <div className="grid-2">
-              {SCREENSHOTS.slice(1).map((shot) => (
-                <article key={shot.id} className="stage-card">
-                  <div className="stage-chrome">
-                    <span className="stage-title-left">{shot.label}</span>
-                    <code>{shot.tag}</code>
+            <div className="grid capture-grid">
+              <div
+                className="capture-window span-8"
+                role="img"
+                aria-label={`${activeShot.title}: ${activeShot.alt}`}
+              >
+                <div className="capture-window__bar">
+                  <div className="capture-window__left">
+                    <span className="capture-window__dots" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span>{activeShot.file}</span>
                   </div>
-                  <div className="stage-image-wrap">
-                    <img src={shot.src} alt={shot.alt} className="stage-image" loading="lazy" />
-                  </div>
-                  <div className="stage-caption">
-                    <span>{shot.caption}</span>
+                  <span className="capture-window__meta">1651 × 960</span>
+                </div>
+                <div className="capture-window__stage">
+                  <img
+                    className="capture-window__img"
+                    src={activeShot.src}
+                    alt={activeShot.alt}
+                    width={1651}
+                    height={960}
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <aside className="capture-aside span-4 start-9">
+                <h3>{activeShot.title}</h3>
+                <p>{activeShot.alt}</p>
+                <ul className="capture-meta-list">
+                  <li>
+                    <span>Mode</span>
+                    <b>{activeShot.label}</b>
+                  </li>
+                  <li>
+                    <span>Resolution</span>
+                    <b>1651 × 960</b>
+                  </li>
+                  <li>
+                    <span>Document</span>
+                    <b>{activeShot.file.split(' — ')[0]}</b>
+                  </li>
+                  <li>
+                    <span>Engine</span>
+                    <b>minfigma-render + Canvas 2D</b>
+                  </li>
+                </ul>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Four Native Subsystems (features-2x2, 2 screens via .g2) */}
+        <section className="section g2" id="features" aria-labelledby="features-h">
+          <div className="wrap">
+            <div className="group">
+              <div className="section-head">
+                <h2 id="features-h">
+                  Four native subsystems inside one desktop process
+                </h2>
+              </div>
+
+              <div className="grid">
+                <article className="card card--row card--open span-6">
+                  <h3>Solve Taffy Auto Layout</h3>
+                  <p>
+                    Compute fixed, hug, and fill container constraints in Rust before submitting a
+                    Canvas 2D display list.
+                  </p>
+                  <div className="panel">
+                    <div className="dg" data-diagram={LAYOUT_DIAGRAM_SPEC} data-icon-base="./design-kit/icons" />
                   </div>
                 </article>
+
+                <article className="card card--row card--open span-6">
+                  <h3>Generate offline Dev Mode CSS</h3>
+                  <p>
+                    Inspect node bounds, typography tokens, and W3C JSON definitions without external
+                    sync dependencies.
+                  </p>
+                  <div className="panel">
+                    <div className="stage stage--fade-b">
+                      <div
+                        className="at-corner fit"
+                        style={{ '--fit-max': '460px', '--ax': '28px', '--ay': '32px' } as React.CSSProperties}
+                      >
+                        <div className="ui ui-panel ui-diff" data-ui="diff-review">
+                          <div className="ui-diff__head">
+                            <span className="ui-diff__tool" aria-hidden="true">
+                              <img
+                                src="./design-kit/icons/typescript.svg"
+                                alt=""
+                                width={18}
+                                height={18}
+                                loading="lazy"
+                              />
+                            </span>
+                            <span className="ui-diff__repo">minfigma</span>
+                            <i className="ui-diff__slash" aria-hidden="true">
+                              /
+                            </i>
+                            <span className="ui-diff__path">
+                              <span className="ui-diff__dir">tokens/</span>
+                              <b>button.css</b>
+                            </span>
+                            <span className="ui-spacer" />
+                            <span className="ui-diff__stat">
+                              <b className="is-add">
+                                <span className="ui-diff__now">+4</span>
+                              </b>
+                              <b className="is-del">
+                                <span className="ui-diff__now">-2</span>
+                              </b>
+                            </span>
+                          </div>
+                          <div className="ui-diff__hunk">
+                            <span>@@ -12,6 +12,8 @@</span>{' '}
+                            <em className="ui-diff__sig">.cta-primary</em>
+                          </div>
+                          <div className="ui-diff__lines">
+                            <div className="ui-diff__ln is-del">
+                              <i>12</i>
+                              <i />
+                              <span className="ui-diff__code" data-i="1">
+                                background: #2c2d38;
+                              </span>
+                            </div>
+                            <div className="ui-diff__ln is-add">
+                              <i />
+                              <i>12</i>
+                              <span className="ui-diff__code" data-i="1">
+                                background: var(--charcoal);
+                              </span>
+                            </div>
+                            <div className="ui-diff__ln is-target" data-diff-target>
+                              <i>13</i>
+                              <i>13</i>
+                              <span className="ui-diff__code" data-i="1">
+                                color: var(--pale-ivory);
+                              </span>
+                            </div>
+                            <div className="ui-diff__thread">
+                              <div className="ui-diff__by">
+                                <span className="ui-avatar" data-tone="2">
+                                  MF
+                                </span>
+                                <span className="ui-diff__name">Dev Inspect</span>
+                                <span className="ui-diff__time">local</span>
+                                <span className="ui-spacer" />
+                                <span className="ui-chip ui-diff__done">W3C Export</span>
+                              </div>
+                              <div className="ui-diff__msg">
+                                Bound tokens <code>--charcoal</code> and <code>--pale-ivory</code>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            <div className="group">
+              <div className="grid">
+                <article className="card card--row card--open span-6">
+                  <h3>Validate projects via headless CLI</h3>
+                  <p>
+                    Run integrity checks, render static SVGs, or launch the stdio MCP bridge directly
+                    from your shell.
+                  </p>
+                  <div className="panel">
+                    <div className="stage">
+                      <div
+                        className="at-rise fit"
+                        style={
+                          {
+                            '--fit-max': '440px',
+                            '--ax': 'max(24px, 50% - 220px)',
+                            '--ay': '28px',
+                            '--ay-sm': '16px',
+                          } as React.CSSProperties
+                        }
+                        data-ui-loop
+                      >
+                        <div className="ui ui-panel ui-term" data-ui="terminal-run">
+                          <div className="ui-term__head">
+                            <span className="ui-dots" aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                            <span className="ui-term__title">min-figma</span>
+                            <span className="ui-meta">bash</span>
+                            <span className="ui-spacer" />
+                            <span className="ui-chip ui-chip--plain ui-term__branch">main</span>
+                          </div>
+                          <div className="ui-term__screen" data-term-screen>
+                            <div className="ui-term__track" data-term-track>
+                              <div className="ui-term__ln ui-term__cmd">
+                                <span className="ui-term__cwd">~/min-figma</span>
+                                <span className="ui-term__sig">$</span>
+                                <span className="ui-term__typed" data-term-cmd>
+                                  cargo test --workspace
+                                </span>
+                              </div>
+                              <div className="ui-term__ln ui-term__meter" data-term-out data-term-meter>
+                                <span className="ui-term__bar" style={{ '--p': 1 } as React.CSSProperties}>
+                                  <i />
+                                </span>
+                                <span className="ui-term__count" data-term-count>
+                                  7 of 7 crates
+                                </span>
+                              </div>
+                              <div className="ui-term__ln ui-term__log" data-term-out data-term-step>
+                                <span className="ui-term__path">minfigma-model</span>
+                                <span className="ui-term__n">6 tests</span>
+                                <span className="ui-term__t">passed</span>
+                              </div>
+                              <div className="ui-term__ln ui-term__log" data-term-out data-term-step>
+                                <span className="ui-term__path">minfigma-geom</span>
+                                <span className="ui-term__n">5 tests</span>
+                                <span className="ui-term__t">passed</span>
+                              </div>
+                              <div className="ui-term__ln ui-term__log" data-term-out data-term-step>
+                                <span className="ui-term__path">minfigma-core</span>
+                                <span className="ui-term__n">8 tests</span>
+                                <span className="ui-term__t">passed</span>
+                              </div>
+                              <div className="ui-term__ln ui-term__done" data-term-out data-term-done>
+                                <b>19 passed</b>
+                                <span className="ui-term__dim">in workspace</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="card card--row card--open span-6">
+                  <h3>Own documents in portable JSON</h3>
+                  <p>
+                    Store versioned vector networks, variable modes, and atomic recovery backups on
+                    local disk.
+                  </p>
+                  <div className="panel">
+                    <div className="stage stage--fade-br">
+                      <div
+                        className="at-corner wide"
+                        style={{ '--ax': '28px', '--ay': '32px', '--w': '620px' } as React.CSSProperties}
+                      >
+                        <div className="ui ui-files" data-ui="files" data-reading="Indexing {n} of {total}">
+                          <div className="ui-files__status">
+                            <span className="ui-dot" />
+                            <span data-files-status>6 project modules indexed</span>
+                          </div>
+                          <ul className="ui-files__grid">
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/rust.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">Core engine</span>
+                              <span className="ui-file__kind">Rust crate</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/typescript.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">UI3 inspector</span>
+                              <span className="ui-file__kind">TypeScript</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/electron.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">Desktop host</span>
+                              <span className="ui-file__kind">Electron</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/react.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">Canvas shell</span>
+                              <span className="ui-file__kind">React 19</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/json.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">AppShell.minfigma</span>
+                              <span className="ui-file__kind">UTF-8 JSON</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                            <li className="ui-file is-done">
+                              <span className="ui-file__icon">
+                                <img src="./design-kit/icons/md.svg" alt="" width={24} height={24} loading="lazy" />
+                              </span>
+                              <span className="ui-file__name">ARCHITECTURE.md</span>
+                              <span className="ui-file__kind">Markdown</span>
+                              <span className="ui-file__bar">
+                                <i />
+                              </span>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Engineering Architecture (Mocha Core Inverse) */}
+        <section
+          className="section ground-inverse"
+          id="architecture"
+          aria-labelledby="arch-h"
+        >
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="arch-h">Seven Rust crates drive the N-API addon</h2>
+              <p className="t-lead">
+                Layout, boolean path math, display lists, and atomic document persistence execute
+                inside a single native binary.
+              </p>
+            </div>
+
+            <div className="grid">
+              {CRATES.map((item) => (
+                <article key={item.crate} className="crate-card span-4 m-nolift">
+                  <div className="crate-card__head">
+                    <span className="crate-card__name">{item.crate}</span>
+                    <span className="t-label">{item.tag}</span>
+                  </div>
+                  <p>{item.role}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="tool-strip" aria-label="Built with verified open-source tools">
+              {[
+                ['Rust', './design-kit/icons/rust.svg'],
+                ['Electron', './design-kit/icons/electron.svg'],
+                ['React', './design-kit/icons/react.svg'],
+                ['TypeScript', './design-kit/icons/typescript.svg'],
+                ['Node.js', './design-kit/icons/nodejs.svg'],
+                ['GitHub', './design-kit/icons/github.svg'],
+              ].map(([label, icon]) => (
+                <div key={label} className="tool-chip">
+                  <img src={icon} alt="" width={20} height={20} loading="lazy" />
+                  <span>{label}</span>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 6. Installation Instructions */}
-        <section id="install" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">05 · Installation</div>
-              <h2 className="section-title">Run locally from source or use the CLI.</h2>
-              <p className="section-desc">
-                Requires Rust (<code>cargo</code>) and Node.js <code>&gt;= 20</code>. Core workflows
-                work offline with zero external service setup.
+        {/* 5. Module Status & Counter Rolls (Dealt Moment: counter-rolls) */}
+        <section className="section ground-surface" id="roadmap" aria-labelledby="roadmap-h">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="roadmap-h">Module status across current releases</h2>
+              <p className="t-lead muted">
+                Capabilities backed by passing tests and runnable desktop builds are marked
+                implemented.
               </p>
             </div>
 
-            <div className="shot-tabs" role="tablist" aria-label="Installation Method" style={{ marginBottom: 12 }}>
+            <ul className="rows">
+              {ROADMAP_ITEMS.map((item) => {
+                const chipClass =
+                  item.status === 'IMPLEMENTED'
+                    ? 'status-chip status-chip--done'
+                    : item.status === 'IN PROGRESS'
+                      ? 'status-chip status-chip--wip'
+                      : 'status-chip status-chip--plan';
+                return (
+                  <li key={item.name}>
+                    <div>
+                      <span className="rows__name">{item.name}</span>
+                      <p className="muted">{item.detail}</p>
+                    </div>
+                    <span className={chipClass}>{item.status}</span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="stats-strip grid" data-moment="counter-rolls">
+              <div className="span-3">
+                <p className="t-stat">7</p>
+                <p className="t-small muted">Rust crates in the native workspace</p>
+              </div>
+              <div className="span-3">
+                <p className="t-stat">19</p>
+                <p className="t-small muted">Passing Rust workspace unit tests</p>
+              </div>
+              <div className="span-3">
+                <p className="t-stat">0</p>
+                <p className="t-small muted">Mandatory cloud endpoints or trackers</p>
+              </div>
+              <div className="span-3">
+                <p className="t-stat">1</p>
+                <p className="t-small muted">In-process native addon and CLI binary</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Install (1H desktop, 1H phone) */}
+        <section className="section" id="install" aria-labelledby="install-h">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="install-h">Build from source on Linux or macOS</h2>
+              <p className="t-lead muted">
+                Clone the repository, verify the Rust workspace tests, compile minfigma.node, and
+                launch Electron locally.
+              </p>
+            </div>
+
+            <div className="tabs" role="tablist" aria-label="Installation Methods">
               <button
                 type="button"
                 role="tab"
                 aria-selected={installTab === 'source'}
-                className={`shot-tab ${installTab === 'source' ? 'active' : ''}`}
+                className="tab"
                 onClick={() => setInstallTab('source')}
               >
-                Source Build (Linux / macOS / Windows)
+                Build from Source
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={installTab === 'cli'}
-                className={`shot-tab ${installTab === 'cli' ? 'active' : ''}`}
+                className="tab"
                 onClick={() => setInstallTab('cli')}
               >
                 min-figma CLI Commands
@@ -530,7 +853,7 @@ min-figma --version`;
                 type="button"
                 role="tab"
                 aria-selected={installTab === 'installer'}
-                className={`shot-tab ${installTab === 'installer' ? 'active' : ''}`}
+                className="tab"
                 onClick={() => setInstallTab('installer')}
               >
                 Checksummed Installer Script
@@ -538,225 +861,202 @@ min-figma --version`;
             </div>
 
             <div className="code-panel">
-              <div className="code-panel-head">
+              <div className="code-panel__head">
                 <span>
                   {installTab === 'source'
-                    ? 'bash — clone, test, build native N-API + desktop'
+                    ? 'bash — compile minfigma.node and launch Electron'
                     : installTab === 'cli'
-                      ? 'bash — headless inspection, export & MCP'
-                      : 'bash — scripts/install.sh (local checksum verification)'}
+                      ? 'bash — validate .minfigma files, export SVGs, and run MCP'
+                      : 'bash — local checksum verification via scripts/install.sh'}
                 </span>
                 <button
                   type="button"
-                  className="copy-btn"
-                  onClick={() => void copyCommand(installTab, currentInstallText)}
+                  className="copy-pill"
+                  onClick={() => void copyCommand(installTab, currentSnippet)}
                 >
-                  {copiedId === installTab ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedId === installTab ? <Check size={14} /> : <Copy size={14} />}
                   <span>{copiedId === installTab ? 'Copied' : 'Copy'}</span>
                 </button>
               </div>
               <pre>
-                <code>{currentInstallText}</code>
+                <code>{currentSnippet}</code>
               </pre>
             </div>
 
-            <div className="notice-banner" role="note">
-              <strong>Installer publication status:</strong> Prebuilt binary tarballs and a signed
-              public release mirror for one-line <code>curl ... | bash</code> installation are not
-              published yet. Verify release checksums on GitHub Releases before running automated
-              install scripts.
+            <div className="mirror-note" role="note">
+              <strong>Release mirror notice:</strong> Signed public tarball mirrors for remote{' '}
+              <code>curl</code> installation are not published yet. Build directly from Git source
+              or verify local release tarballs via <code>scripts/install.sh</code>.
             </div>
           </div>
         </section>
 
-        {/* 7. Technology & Architecture */}
-        <section id="architecture" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">06 · Engineering Architecture</div>
-              <h2 className="section-title">Modular Rust workspace bridged in-process via N-API.</h2>
-              <p className="section-desc">
-                Rather than duplicating state across Electron background workers, a single native{' '}
-                <code>minfigma.node</code> addon handles layout, geometry, and persistence in-process.
-              </p>
-            </div>
-            <div className="stack-list">
-              {ARCHITECTURE_STACK.map((row) => (
-                <div key={row.crate} className="stack-row">
-                  <div className="stack-name">{row.crate}</div>
-                  <div className="section-desc">{row.role}</div>
+        {/* 7. Contribute & Questions (1H desktop, 2H tablet/phone) */}
+        <section className="section ground-surface" id="faq" aria-labelledby="contribute-h">
+          <div className="wrap">
+            <div className="grid">
+              <div className="span-5 stack-4">
+                <h2 id="contribute-h">Contribute to MIN-FIGMA</h2>
+                <p className="muted">
+                  MIN-FIGMA is Apache-2.0 clean-room software. Pull requests covering Rust layout,
+                  vector math, UI accessibility, and test suites are open on GitHub.
+                </p>
+                <div className="btn-row">
+                  <a
+                    className="btn btn--primary"
+                    href={REPO_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <GitFork size={16} />
+                    <span>Open GitHub repo</span>
+                  </a>
+                  <a
+                    className="btn btn--secondary"
+                    href={`${REPO_URL}/issues/new/choose`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink size={15} />
+                    <span>Report an issue</span>
+                  </a>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
+                <div className="stack-2" style={{ marginTop: 12 }}>
+                  <a
+                    className="link"
+                    href={`${REPO_URL}/blob/main/ARCHITECTURE.md`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <FileCode2 size={15} /> Read ARCHITECTURE.md
+                  </a>
+                  <a
+                    className="link"
+                    href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <BookOpen size={15} /> Read CONTRIBUTING.md
+                  </a>
+                </div>
+              </div>
 
-        {/* 8. Roadmap */}
-        <section id="roadmap" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">07 · Honest Roadmap</div>
-              <h2 className="section-title">Clear status across implemented and upcoming phases.</h2>
-              <p className="section-desc">
-                Only features verified by automated tests and runnable desktop builds are marked{' '}
-                <code>IMPLEMENTED</code>.
-              </p>
-            </div>
-            <div className="roadmap-grid">
-              {ROADMAP_ITEMS.map((item) => {
-                const badgeClass =
-                  item.status === 'IMPLEMENTED'
-                    ? 'implemented'
-                    : item.status === 'IN PROGRESS'
-                      ? 'progress'
-                      : 'planned';
-                return (
-                  <div key={item.name} className="roadmap-item">
-                    <div>
-                      <h3 style={{ margin: '0 0 4px', fontSize: 14.5 }}>{item.name}</h3>
-                      <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        {item.detail}
-                      </p>
-                    </div>
-                    <span className={`badge ${badgeClass}`}>{item.status}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* 9. Contribute Section */}
-        <section id="contribute" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">08 · Open-Source Community</div>
-              <h2 className="section-title">Contribute to MIN-FIGMA</h2>
-              <p className="section-desc">
-                MIN-FIGMA is Apache-2.0 licensed clean-room software. Pull requests covering Rust layout
-                math, vector booleans, plugin sandboxing, accessibility, and documentation are welcome.
-              </p>
-            </div>
-            <div className="grid-3">
-              <article className="card">
-                <h3>Source &amp; Pull Requests</h3>
-                <p style={{ marginBottom: 14 }}>
-                  Fork the repository, add tests covering your Rust or React changes, and submit focused
-                  commits.
-                </p>
-                <a href={REPO_URL} className="btn btn-primary" target="_blank" rel="noreferrer">
-                  <GitFork size={14} />
-                  <span>Open Repository</span>
-                </a>
-              </article>
-              <article className="card">
-                <h3>Report a Bug</h3>
-                <p style={{ marginBottom: 14 }}>
-                  Include OS version, reproduction steps, and sample <code>.minfigma</code> snippets via
-                  our GitHub issue template.
-                </p>
-                <a href={`${REPO_URL}/issues/new/choose`} className="btn" target="_blank" rel="noreferrer">
-                  <span>Open Bug Issue</span>
-                </a>
-              </article>
-              <article className="card">
-                <h3>Request a Feature</h3>
-                <p style={{ marginBottom: 14 }}>
-                  Propose workflow improvements while preserving clean-room boundaries and local-first
-                  privacy.
-                </p>
-                <a href={`${REPO_URL}/issues/new/choose`} className="btn" target="_blank" rel="noreferrer">
-                  <span>Propose Feature</span>
-                </a>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 10. Documentation */}
-        <section id="docs" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">09 · Documentation</div>
-              <h2 className="section-title">Technical guides shipped alongside the codebase.</h2>
-            </div>
-            <div className="grid-3">
-              {[
-                ['README.md', 'Project overview, workspace prerequisites, and CLI usage examples.'],
-                ['ARCHITECTURE.md', 'Crate boundaries, N-API bridge, Canvas 2D evaluation, and .minfigma schema.'],
-                ['ROADMAP.md', 'Complete feature tracking table separating implemented and planned capabilities.'],
-                ['CONTRIBUTING.md', 'Clean-room rules, commit conventions, and local test commands.'],
-                ['SECURITY.md', 'Offline-by-default privacy commitments, plugin isolation, and advisory reporting.'],
-                ['CHANGELOG.md', 'Release and rebuild history tracked chronologically.'],
-              ].map(([docName, docDesc]) => (
-                <a
-                  key={docName}
-                  href={`${REPO_URL}/blob/main/${docName}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="card"
-                >
-                  <div className="card-icon">
-                    {docName === 'ARCHITECTURE.md' ? <FileCode2 size={17} /> : <BookOpen size={17} />}
-                  </div>
-                  <h3>{docName}</h3>
-                  <p>{docDesc}</p>
-                </a>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 11. FAQ */}
-        <section id="faq" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-kicker">10 · Frequently Asked Questions</div>
-              <h2 className="section-title">Technical &amp; licensing answers.</h2>
-            </div>
-            <div className="faq-list">
-              {FAQS.map((item) => (
-                <details key={item.q} className="faq-item">
-                  <summary>{item.q}</summary>
-                  <p>{item.a}</p>
-                </details>
-              ))}
+              <div className="span-6 start-7">
+                <ul className="faq">
+                  {FAQS.map((item) => (
+                    <li key={item.q} className="faq__item">
+                      <h3>{item.q}</h3>
+                      <p>{item.a}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </div>
         </section>
       </main>
 
-      {/* 12. Footer */}
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <div>
-            <div className="brand-link" style={{ marginBottom: 8 }}>
-              <BrandMark size={20} />
-              <span>MIN-FIGMA</span>
+      {/* 7. Close + Footer (close-type + footer-dark) */}
+      <footer className="footer closing footer--dark" id="contact" aria-labelledby="close-h">
+        <div className="wrap">
+          <div className="closing__cta close--type">
+            <div className="section-head">
+              <h2 id="close-h">Compile and run MIN-FIGMA locally</h2>
+              <p className="t-lead">Apache-2.0 source code, offline files, zero account walls.</p>
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Apache License 2.0 · Zero telemetry · Offline by default · Clean-room open source
-            </div>
+            <a className="btn btn--primary btn--xl btn--wide" href="#install">
+              Build locally
+              <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
+                <path className="m-arrow__stem" d="M1 6h8" />
+                <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
+              </svg>
+            </a>
           </div>
-          <div className="footer-links">
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              GitHub
-            </a>
-            <a href={`${REPO_URL}/blob/main/ARCHITECTURE.md`} target="_blank" rel="noreferrer">
-              Architecture
-            </a>
-            <a href={`${REPO_URL}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noreferrer">
-              Contributing
-            </a>
-            <a href={`${REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
-              Security &amp; Privacy
-            </a>
-            <a href={`${REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
-              License
-            </a>
+
+          <div className="closing__links">
+            <div className="grid">
+              <div className="span-4 stack-4">
+                <a className="nav__logo" href="#top">
+                  <span className="mark" data-mark="ring" aria-hidden="true" />
+                  MIN-FIGMA
+                </a>
+                <p className="footer__lede">Clean-room desktop UI studio in Rust.</p>
+              </div>
+              <div className="span-2 footer__col">
+                <h3>Features</h3>
+                <ul>
+                  <li>
+                    <a href="#features">Taffy Layout</a>
+                  </li>
+                  <li>
+                    <a href="#features">Dev Mode CSS</a>
+                  </li>
+                  <li>
+                    <a href="#features">Headless CLI</a>
+                  </li>
+                </ul>
+              </div>
+              <div className="span-2 footer__col">
+                <h3>Captures</h3>
+                <ul>
+                  <li>
+                    <a href="#captures">Components UI3</a>
+                  </li>
+                  <li>
+                    <a href="#captures">Light Graphite</a>
+                  </li>
+                  <li>
+                    <a href="#captures">Prototype Player</a>
+                  </li>
+                </ul>
+              </div>
+              <div className="span-2 footer__col">
+                <h3>Crates</h3>
+                <ul>
+                  <li>
+                    <a href="#architecture">Rust Workspace</a>
+                  </li>
+                  <li>
+                    <a href="#roadmap">Module Status</a>
+                  </li>
+                  <li>
+                    <a href="#install">FAQ</a>
+                  </li>
+                </ul>
+              </div>
+              <div className="span-2 footer__col">
+                <h3>Source</h3>
+                <ul>
+                  <li>
+                    <a href={REPO_URL} target="_blank" rel="noreferrer">
+                      GitHub Repo
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`${REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
+                      Apache-2.0
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`${REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
+                      Security Policy
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="footer__legal">
+              <span>&copy; 2026 MIN-FIGMA Contributors · Apache-2.0 · Zero telemetry</span>
+              <div className="socials" />
+              <span className="credits">
+                Icons via Simple Icons, vscode-icons, and Lucide. Product names and logos are
+                trademarks of their owners.
+              </span>
+            </div>
           </div>
         </div>
       </footer>
-    </div>
+    </>
   );
 };

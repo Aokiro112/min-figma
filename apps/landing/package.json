@@ -10,9 +10,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/albert-sans": "^6.0.0",
+    "@fontsource/archivo": "^6.0.0",
+    "@fontsource/bricolage-grotesque": "^6.0.0",
+    "@fontsource/dm-mono": "^6.0.0",
+    "@fontsource/figtree": "^6.0.0",
     "@fontsource/instrument-serif": "^6.0.0",
     "@fontsource/inter": "^6.0.0",
     "@fontsource/jetbrains-mono": "^6.0.0",
+    "@fontsource/martian-mono": "^6.0.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

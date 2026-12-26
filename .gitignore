@@ -34,3 +34,5 @@ window-state.json
 .vitest/
 coverage/
 .playwright-mcp/
+.taste-skill/
+shots/
