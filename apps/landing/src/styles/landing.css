@@ -87,39 +87,12 @@ h2,
   }
 }
 
-.hero__art--iso {
-  --iso-px: 0;
-  --iso-py: 0;
-}
-
-.hero__art--iso .loop-pause {
-  background: #232127;
-  color: #f3f0e7;
-  border: 0;
-  box-shadow: 0 4px 16px -4px rgb(0 0 0 / 0.5);
-}
-
 .iso-svg {
   width: 100%;
   height: 100%;
   max-height: 100%;
   overflow: visible;
   display: block;
-}
-
-.iso-parallax-bg {
-  transform: translate3d(calc(var(--iso-px) * -4px), calc(var(--iso-py) * -3px), 0);
-  transition: transform 280ms var(--ease);
-}
-
-.iso-parallax-mid {
-  transform: translate3d(calc(var(--iso-px) * 3px), calc(var(--iso-py) * 2.5px), 0);
-  transition: transform 240ms var(--ease);
-}
-
-.iso-parallax-fg {
-  transform: translate3d(calc(var(--iso-px) * 6px), calc(var(--iso-py) * 5px), 0);
-  transition: transform 220ms var(--ease);
 }
 
 @keyframes iso-float-console {
@@ -223,11 +196,6 @@ h2,
 .iso-btn-pulse-1 { animation: iso-bob-soft 3.0s ease-in-out 0s infinite; }
 .iso-btn-pulse-2 { animation: iso-bob-soft 3.0s ease-in-out 0.45s infinite; }
 .iso-btn-pulse-3 { animation: iso-bob-soft 3.0s ease-in-out 0.9s infinite; }
-
-.hero__art--iso.is-paused *,
-.hero__art--iso.is-paused .iso-svg * {
-  animation-play-state: paused !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .hero__art--iso *,

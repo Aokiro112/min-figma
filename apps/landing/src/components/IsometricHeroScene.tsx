@@ -420,8 +420,6 @@ const PALETTE_MAGENTA: PrismColors = {
 };
 
 export const IsometricHeroScene: React.FC = () => {
-  const [paused, setPaused] = React.useState(false);
-  const stageRef = React.useRef<HTMLDivElement | null>(null);
   const svgRef = React.useRef<SVGSVGElement | null>(null);
 
   React.useEffect(() => {
@@ -431,58 +429,11 @@ export const IsometricHeroScene: React.FC = () => {
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (paused || reduced) {
+    if (reduced) {
       svg.pauseAnimations?.();
     } else {
       svg.unpauseAnimations?.();
     }
-  }, [paused]);
-
-  React.useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        !window.matchMedia('(pointer: fine)').matches)
-    ) {
-      return;
-    }
-
-    let raf = 0;
-    let tx = 0;
-    let ty = 0;
-
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-      ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-      if (!raf) {
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          el.style.setProperty('--iso-px', tx.toFixed(3));
-          el.style.setProperty('--iso-py', ty.toFixed(3));
-        });
-      }
-    };
-
-    const onLeave = () => {
-      tx = 0;
-      ty = 0;
-      el.style.setProperty('--iso-px', '0');
-      el.style.setProperty('--iso-py', '0');
-    };
-
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerleave', onLeave);
-    return () => {
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerleave', onLeave);
-      if (raf) cancelAnimationFrame(raf);
-    };
   }, []);
 
   // 6 glowing equalizer bars along the console's -y diagonal
@@ -532,8 +483,7 @@ export const IsometricHeroScene: React.FC = () => {
 
   return (
     <div
-      ref={stageRef}
-      className={`hero__art hero__art--iso span-6 start-7${paused ? ' is-paused' : ''}`}
+      className="hero__art hero__art--iso span-6 start-7"
       role="img"
       aria-label="Animated isometric MIN-FIGMA workspace architecture showing live layout nodes, glowing design tokens, component crates, and interactive modules"
     >
@@ -577,8 +527,8 @@ export const IsometricHeroScene: React.FC = () => {
           </filter>
         </defs>
 
-        {/* Background layer (subtle parallax) */}
-        <g className="iso-parallax-bg">
+        {/* Background layer */}
+        <g>
           {/* Warm ambient radial glow behind diorama on dark hero background */}
           <ellipse cx={386} cy={302} rx={270} ry={175} fill="url(#mf-scene-ambient)" />
 
@@ -753,7 +703,7 @@ export const IsometricHeroScene: React.FC = () => {
         </g>
 
         {/* Midground Hero Layer: Central Tiered Gold Platform + Levitating Dark Console */}
-        <g className="iso-parallax-mid">
+        <g>
           {/* Base Tiered Plinth */}
           <RoundedIsoBox cx={0} cy={0} w={190} d={178} z0={0} z1={9} r={18} colors={PALETTE_DARK_TRIM} />
           <RoundedIsoBox cx={0} cy={0} w={190} d={178} z0={9} z1={22} r={18} colors={PALETTE_GOLD} />
@@ -856,7 +806,7 @@ export const IsometricHeroScene: React.FC = () => {
         </g>
 
         {/* Foreground Layer: Dual-Card Dock, 4 Calendar Cards & 3 Location Pins */}
-        <g className="iso-parallax-fg">
+        <g>
           {/* Bottom-Left Dual-Card Dock */}
           <g>
             <RoundedIsoBox cx={22} cy={176} w={138} d={76} z0={0} z1={8} r={14} shadow shadowOffset={7} colors={PALETTE_DARK_TRIM} />
@@ -918,25 +868,6 @@ export const IsometricHeroScene: React.FC = () => {
           <LocationPin cx={216} cy={2} bobClass="iso-pin-3" />
         </g>
       </svg>
-
-      <button
-        type="button"
-        className="loop-pause"
-        aria-label={paused ? 'Play animation' : 'Pause animation'}
-        title={paused ? 'Play animation' : 'Pause animation'}
-        onClick={() => setPaused((p) => !p)}
-      >
-        {paused ? (
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M5.25 3.7v8.6c0 .62.68 1 1.2.66l6.5-4.3c.47-.31.47-1 0-1.32l-6.5-4.3c-.52-.34-1.2.04-1.2.66Z" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="4.25" y="3.25" width="2.75" height="9.5" rx="0.9" />
-            <rect x="9" y="3.25" width="2.75" height="9.5" rx="0.9" />
-          </svg>
-        )}
-      </button>
     </div>
   );
 };

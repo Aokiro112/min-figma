@@ -9,9 +9,6 @@ describe('MIN-FIGMA Landing Page', () => {
     expect(
       screen.getByRole('img', { name: /Animated isometric MIN-FIGMA workspace architecture/i }),
     ).toBeTruthy();
-    const pauseBtn = screen.getByRole('button', { name: /Pause animation/i });
-    fireEvent.click(pauseBtn);
-    expect(screen.getByRole('button', { name: /Play animation/i })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Contribute to MIN-FIGMA' })).toBeTruthy();
     expect(screen.getAllByText('IMPLEMENTED').length).toBeGreaterThan(0);
     expect(screen.getAllByText('IN PROGRESS').length).toBeGreaterThan(0);
