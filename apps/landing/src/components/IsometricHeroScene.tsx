@@ -525,9 +525,9 @@ export const IsometricHeroScene: React.FC = () => {
   const hubPt = iso(-190, -124, 22);
   const pillNodes = [
     { cx: -264, cy: -48, z: 22, accent: '#3a3e46', cls: 'iso-pill-1', pulseDelay: '0s' },
-    { cx: -230, cy: 2, z: 22, accent: '#d9a350', cls: 'iso-pill-2', pulseDelay: '0.8s' },
-    { cx: -210, cy: -202, z: 22, accent: '#3a3e46', cls: 'iso-pill-3', pulseDelay: '1.6s' },
-    { cx: -164, cy: -190, z: 22, accent: '#d9a350', cls: 'iso-pill-4', pulseDelay: '2.4s' },
+    { cx: -230, cy: 2, z: 22, accent: '#d9a350', cls: 'iso-pill-2', pulseDelay: '-0.85s' },
+    { cx: -210, cy: -202, z: 22, accent: '#3a3e46', cls: 'iso-pill-3', pulseDelay: '-1.7s' },
+    { cx: -164, cy: -190, z: 22, accent: '#d9a350', cls: 'iso-pill-4', pulseDelay: '-2.55s' },
   ];
 
   return (
@@ -597,13 +597,21 @@ export const IsometricHeroScene: React.FC = () => {
             return (
               <g key={`wire-${i}`}>
                 <path d={dStr} fill="none" stroke="rgb(243 240 231 / 0.28)" strokeWidth={1.15} />
-                <circle r={3.1} fill={i % 2 === 0 ? '#d6377f' : '#e7ba72'}>
+                <circle r={3.1} opacity={0} fill={i % 2 === 0 ? '#d6377f' : '#e7ba72'}>
                   <animateMotion
                     dur="3.4s"
                     repeatCount="indefinite"
                     begin={n.pulseDelay}
                     path={dStr}
                     className="iso-anim-motion"
+                  />
+                  <animate
+                    attributeName="opacity"
+                    values="0;1;1;0"
+                    keyTimes="0;0.08;0.92;1"
+                    dur="3.4s"
+                    begin={n.pulseDelay}
+                    repeatCount="indefinite"
                   />
                 </circle>
               </g>
@@ -618,8 +626,16 @@ export const IsometricHeroScene: React.FC = () => {
             return (
               <g>
                 <path d={pathToCore} fill="none" stroke="rgb(243 240 231 / 0.26)" strokeWidth={1.1} strokeDasharray="3 3" />
-                <circle r={3} fill="#e7ba72">
-                  <animateMotion dur="2.8s" repeatCount="indefinite" path={pathToCore} />
+                <circle r={3} opacity={0} fill="#e7ba72">
+                  <animateMotion dur="2.8s" repeatCount="indefinite" begin="-0.4s" path={pathToCore} />
+                  <animate
+                    attributeName="opacity"
+                    values="0;1;1;0"
+                    keyTimes="0;0.08;0.92;1"
+                    dur="2.8s"
+                    begin="-0.4s"
+                    repeatCount="indefinite"
+                  />
                 </circle>
               </g>
             );
