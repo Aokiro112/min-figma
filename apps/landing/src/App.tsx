@@ -721,9 +721,9 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* 4. Engineering Architecture (Mocha Core Inverse) */}
+        {/* 4. Engineering Architecture */}
         <section
-          className="section ground-inverse"
+          className="section ground-surface"
           id="architecture"
           aria-labelledby="arch-h"
         >
@@ -767,7 +767,7 @@ export const App: React.FC = () => {
         </section>
 
         {/* 5. Module Status & Counter Rolls (Dealt Moment: counter-rolls) */}
-        <section className="section ground-surface" id="roadmap" aria-labelledby="roadmap-h">
+        <section className="section" id="roadmap" aria-labelledby="roadmap-h">
           <div className="wrap">
             <div className="section-head">
               <h2 id="roadmap-h">Module status across current releases</h2>
@@ -819,7 +819,7 @@ export const App: React.FC = () => {
         </section>
 
         {/* 6. Install (1H desktop, 1H phone) */}
-        <section className="section" id="install" aria-labelledby="install-h">
+        <section className="section ground-surface" id="install" aria-labelledby="install-h">
           <div className="wrap">
             <div className="section-head">
               <h2 id="install-h">Install in one command and launch</h2>
@@ -891,7 +891,7 @@ export const App: React.FC = () => {
         </section>
 
         {/* 7. Contribute & Questions (1H desktop, 2H tablet/phone) */}
-        <section className="section ground-surface" id="faq" aria-labelledby="contribute-h">
+        <section className="section" id="faq" aria-labelledby="contribute-h">
           <div className="wrap">
             <div className="grid">
               <div className="span-5 stack-4">
